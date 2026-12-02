@@ -1,481 +1,583 @@
-🚀 PROJECT CONTEXT DOCUMENT
-Multi-Tenant SaaS Course Platform (Shopify for Educators)
-1️⃣ PROBLEM STATEMENT
-🎯 Core Problem
+# 🚀 Project Context
+## Multi-Tenant SaaS Course Platform
+### *Shopify for Educators*
 
-Small and independent educators face major barriers when trying to monetize their knowledge online.
+> A scalable platform that enables independent educators to create, manage, and monetize online courses without building their own technical infrastructure.
 
-Challenges They Face:
+---
 
-No technical infrastructure
+## 1. Problem Statement
 
-Building a custom website is expensive
+### The Core Problem
 
-Payment integration is complex
+Small and independent educators face significant barriers when trying to monetize their knowledge online.
 
-Student management is difficult
+| Challenge | Description |
+|---|---|
+| Infrastructure | Building and maintaining a website is expensive and time-consuming |
+| Payments | Payment integration requires technical expertise |
+| Student Management | Managing enrollments and student information is difficult |
+| Learning Progress | Tracking lecture completion requires backend logic |
+| Content Hosting | Hosting videos and structured course content needs engineering |
+| Security | Authentication and authorization are difficult to implement correctly |
 
-Progress tracking requires backend logic
+**Result:** Many educators struggle to monetize their knowledge efficiently because they lack the necessary technical infrastructure.
 
-Hosting videos and structured content needs engineering
+---
 
-Managing authentication and security is hard
+## 2. Our Solution
 
-As a result:
+We are building a **Multi-Tenant SaaS Course Platform** — similar to Shopify, but designed specifically for educators.
 
-👉 Many educators cannot monetize their content efficiently.
+Educators can use our platform to:
 
-2️⃣ OUR SOLUTION
+- Register and create an educator account
+- Create and publish courses
+- Upload and manage lectures
+- Set course pricing
+- Manage enrolled students
+- Monitor student learning progress
 
-We are building:
+The platform handles the underlying technical infrastructure, including:
 
-A Multi-Tenant SaaS Course Platform
-Similar to Shopify, but for educators.
+- Authentication and authorization
+- Course and lecture management
+- Payment and enrollment logic
+- Student progress tracking
+- Role-based access control
+- Data storage and retrieval
 
-Instead of building their own platform, educators:
+### Our Vision
 
-Register on our platform
+Make it easier for educators to focus on teaching while the platform handles the technology.
 
-Create courses
+---
 
-Upload lectures
+## 3. System Overview
 
-Set pricing
+**Application Type:** Multi-Tenant SaaS  
+**Architecture:** Shared application and database with logical tenant isolation
 
-Manage students
+Multiple educators use the same infrastructure, while each educator owns and manages their own courses.
 
-And our system handles:
+```text
+                 ┌─────────────────────────┐
+                 │     SaaS Platform      │
+                 └────────────┬────────────┘
+                              │
+          ┌───────────────────┼───────────────────┐
+          │                   │                   │
+    ┌─────▼─────┐       ┌─────▼─────┐       ┌─────▼─────┐
+    │ Educator A│       │ Educator B│       │ Educator C│
+    │  Courses  │       │  Courses  │       │  Courses  │
+    └───────────┘       └───────────┘       └───────────┘
+          │                   │                   │
+          └───────────────────┼───────────────────┘
+                              │
+                  Shared Backend & Database
+```
 
-Authentication
+### Multi-Tenant Principles
 
-Authorization
+- Multiple educators share one backend and database.
+- Each course belongs to one educator.
+- Students can enroll in courses offered by different educators.
+- Data isolation is enforced through ownership and relationship checks.
+- Users access features according to their assigned roles.
 
-Course storage
+---
 
-Lecture storage
+## 4. User Roles & Access Control
 
-Payment simulation
+The platform follows **Role-Based Access Control (RBAC)**.
 
-Enrollment logic
+| Role | Responsibilities |
+|---|---|
+| Student | Browse courses, purchase courses, access lectures, track progress |
+| Educator | Create courses, manage lectures, view enrolled students |
+| Admin | Manage and oversee the platform |
 
-Progress tracking
+### Security Mechanisms
 
-Role-based access
+- JWT-based authentication
+- Role-based middleware
+- Protected API routes
+- Ownership validation for educator resources
 
-3️⃣ SYSTEM TYPE
-Multi-Tenant SaaS Application
+---
 
-Meaning:
+## 5. Technology Stack
 
-Multiple educators share the same infrastructure
+### Backend
 
-Each educator owns their courses
+| Technology | Purpose |
+|---|---|
+| Node.js | JavaScript runtime |
+| Express.js | REST API development |
+| MongoDB | Database |
+| Mongoose | Database modeling |
+| JWT | Authentication |
+| bcrypt | Password hashing |
+| Middleware | Authentication and authorization |
 
-Students can purchase courses
+### Frontend
 
-Data isolation happens logically through relationships
+| Technology | Purpose |
+|---|---|
+| React | UI development |
+| Vite | Development and build tooling |
+| React Router | Client-side routing |
+| Axios | API communication |
+| Tailwind CSS | Styling and responsive UI |
+| Context API | Authentication state management |
 
-All users share one backend and one database
+---
 
-4️⃣ USER ROLES (RBAC)
+## 6. Database Design
 
-We use Role-Based Access Control (RBAC).
+The application uses separate collections for users, courses, lectures, purchases, and learning progress.
 
-Roles:
+### 6.1 User Schema
 
-Student
-
-Educator
-
-Admin (platform owner)
-
-Authorization is handled using:
-
-JWT authentication
-
-Role middleware
-
-5️⃣ TECHNOLOGY STACK
-Backend
-
-Node.js
-
-Express.js
-
-MongoDB (Mongoose)
-
-JWT Authentication
-
-bcrypt
-
-Role-based middleware
-
-Frontend
-
-React (Vite)
-
-React Router
-
-Axios
-
-TailwindCSS
-
-Context API for authentication
-
-6️⃣ DATABASE DESIGN (DETAILED)
-User Schema
+```javascript
 {
-  name,
-  email,
-  password,
-  role: ["student", "educator", "admin"],
-  createdAt
+  name: String,
+  email: String,
+  password: String,
+  role: String, // student | educator | admin
+  createdAt: Date
 }
+```
 
-Purpose:
+**Purpose:** Maintain a unified user collection while using roles to determine access and behavior.
 
-Single unified user collection
+### 6.2 Course Schema
 
-Role determines behavior
-
-Course Schema
+```javascript
 {
-  title,
-  description,
-  price,
-  imageURL,
-  educator: ObjectId (ref: users),
-  lectures:[],
-  createdAt
+  title: String,
+  description: String,
+  price: Number,
+  imageURL: String,
+  educator: ObjectId, // ref: users
+  createdAt: Date
 }
+```
 
-Design Decision:
+**Design decision:** Each course belongs to one educator through an ObjectId reference.
 
-Each course belongs to one educator
+Lectures are stored separately rather than embedded inside the Course document.
 
-We DO NOT store lecture arrays inside course
+### 6.3 Lecture Schema
 
-We use relational reference
-
-Lecture Schema
+```javascript
 {
-  title,
-  videoUrl,
-  course: ObjectId (ref: courses)
+  title: String,
+  videoUrl: String,
+  course: ObjectId // ref: courses
 }
+```
 
-Design Decision:
+**Why a separate collection?**
 
-Separate collection for scalability
+- Supports a large number of lectures
+- Avoids unnecessary document growth
+- Enables efficient lecture queries
+- Keeps course and lecture responsibilities separate
 
-Avoid large embedded arrays
+### 6.4 Purchase Schema
 
-Efficient querying
-
-Better scaling for many lectures
-
-Purchase Schema
+```javascript
 {
-  student: ObjectId (ref: users),
-  course: ObjectId (ref: courses),
-  createdAt
+  student: ObjectId, // ref: users
+  course: ObjectId,  // ref: courses
+  createdAt: Date
 }
+```
 
-Purpose:
+**Purpose:** Represents a student's enrollment in a course.
 
-Represents enrollment
+**Business rule:** One purchase per student per course.
 
-One purchase per student per course
+### 6.5 Progress Schema
 
-Progress Schema
+```javascript
 {
   student: ObjectId,
   course: ObjectId,
   completedLectures: [ObjectId],
   percentage: Number
 }
+```
 
-Important Design:
+**Purpose:** Track learning progress for each student and course.
 
-Created only after purchase
+Key design principles:
 
-Stores completed lecture IDs
+- Created after successful purchase
+- Stores completed lecture IDs
+- Stores the calculated completion percentage
+- Updated when a student marks a lecture as complete
 
-Stores computed percentage
+---
 
-7️⃣ BACKEND ARCHITECTURE
+## 7. Backend Architecture
+
+```text
 backend/
- ├── models/
- ├── routes/
- ├── middleware/
- ├── utils/
- ├── config/
- └── index.js
-Authentication Flow
+│
+├── models/
+│   ├── User
+│   ├── Course
+│   ├── Lecture
+│   ├── Purchase
+│   └── Progress
+│
+├── routes/
+│   ├── auth
+│   ├── course
+│   ├── lecture
+│   ├── purchase
+│   └── progress
+│
+├── middleware/
+│   ├── authentication
+│   └── authorization
+│
+├── utils/
+├── config/
+└── index.js
+```
 
-User logs in
+### Authentication Flow
 
-Server verifies credentials
-
-JWT generated with:
-
-id
-
-role
-
-Token sent to frontend
-
-Frontend stores in localStorage
-
-Axios interceptor attaches token
-
-Middleware verifies token
-
-Role middleware enforces permissions
-
-8️⃣ STUDENT FLOW
-
-Login
-
-Browse courses
-
-Purchase course
-
-Progress document created
-
-Access enrolled courses
-
-View lectures
-
-Mark lecture complete
-
-Progress percentage recalculated
-
-Progress bar updated
-
-9️⃣ EDUCATOR FLOW
-
-Login as educator
-
-Create course
-
-Fetch own courses
-
-Add lectures to course
-
-Manage content
-
-🔟 FRONTEND ARCHITECTURE
-frontend/
- ├── pages/
- │    ├── student/
- │    ├── educator/
- ├── layouts/
- ├── routes/
- ├── context/
- ├── services/
-AuthContext Design
-
-We use 3 states:
-
-undefined → loading
-
-null → not logged in
-
-object → logged in user
-
-Prevents redirect race conditions.
-
-ProtectedRoute Logic
-
-If loading → show spinner
-
-If null → redirect to login
-
-Else → render dashboard
-
+```text
+User Login
+    │
+    ▼
+Verify Credentials
+    │
+    ▼
+Generate JWT
+(id + role)
+    │
+    ▼
+Send Token to Frontend
+    │
+    ▼
 Axios Interceptor
+Attaches Authorization Header
+    │
+    ▼
+Backend Middleware
+Verifies JWT
+    │
+    ▼
+Role & Ownership Checks
+    │
+    ▼
+Protected API Access
+```
 
-Automatically attaches:
+The frontend stores the token in `localStorage` and attaches it to API requests using an Axios interceptor.
 
-Authorization: Bearer <token>
+---
 
-To all requests.
+## 8. Student Workflow
 
-1️⃣1️⃣ CURRENT PROJECT STATUS
-✅ Completed Backend
-
-Signup
-
+```text
 Login
+  │
+  ▼
+Browse Courses
+  │
+  ▼
+Purchase Course
+  │
+  ▼
+Create Enrollment
+  │
+  ▼
+Create Progress Record
+  │
+  ▼
+Access Enrolled Course
+  │
+  ▼
+Watch Lectures
+  │
+  ▼
+Mark Lecture Complete
+  │
+  ▼
+Recalculate Progress
+  │
+  ▼
+Update Progress Bar
+```
+
+### Student Capabilities
+
+- View enrolled courses
+- Access course lectures
+- Mark lectures as completed
+- Track course completion percentage
+
+---
+
+## 9. Educator Workflow
+
+```text
+Educator Login
+      │
+      ▼
+Educator Dashboard
+      │
+      ▼
+Create Course
+      │
+      ▼
+Manage Course
+      │
+      ▼
+Add & Manage Lectures
+      │
+      ▼
+View Course Content
+      │
+      ▼
+Manage Students
+```
+
+### Educator Capabilities
+
+- Create courses
+- Fetch their own courses
+- Add lectures to courses
+- Manage course content
+
+---
+
+## 10. Frontend Architecture
+
+```text
+frontend/
+│
+├── pages/
+│   ├── student/
+│   └── educator/
+│
+├── layouts/
+├── routes/
+├── context/
+├── services/
+└── components/
+```
+
+### 10.1 Authentication Context
+
+The `AuthContext` uses three states:
+
+| State | Meaning |
+|---|---|
+| `undefined` | Authentication is loading |
+| `null` | User is not logged in |
+| `object` | User is authenticated |
+
+This prevents redirect issues while authentication is being initialized.
+
+### 10.2 Protected Route Logic
+
+```text
+Authentication Loading?
+        │
+        ├── Yes → Show Loading Spinner
+        │
+        └── No
+             │
+             ▼
+       User Logged In?
+             │
+       ┌─────┴─────┐
+       │           │
+      No          Yes
+       │           │
+       ▼           ▼
+ Redirect      Render Protected
+ to Login          Page
+```
 
-JWT auth
+### 10.3 Axios Interceptor
 
-Role middleware
+The interceptor automatically attaches the JWT to outgoing requests.
 
-Course creation
+```http
+Authorization: Bearer <token>
+```
 
-Lecture creation
+This avoids manually adding the token to every API call.
 
-Purchase logic
+---
 
-Enrollment logic
+## 11. Current Project Status
 
-Progress tracking
+### Backend — Completed
 
-GET enrolled courses
+- [x] User signup
+- [x] User login
+- [x] JWT authentication
+- [x] Role-based middleware
+- [x] Course creation
+- [x] Lecture creation
+- [x] Purchase logic
+- [x] Enrollment logic
+- [x] Progress tracking
+- [x] Fetch enrolled courses
+- [x] Fetch educator courses
 
-GET educator courses
+### Frontend — Completed
 
-✅ Completed Frontend
+- [x] Login page
+- [x] Registration page
+- [x] Protected dashboard
+- [x] Role-based sidebar
+- [x] Student enrolled courses page
+- [x] Course learning page
+- [x] Progress bar
+- [x] Mark lecture as complete
+- [x] Educator My Courses page
+- [x] Create course UI
 
-Login page
+---
 
-Register page
+## 12. Important Design Decisions
 
-Protected dashboard
+### Why Separate Lecture Collection?
 
-Role-based sidebar
+| Advantages | Trade-offs |
+|---|---|
+| Scalable lecture storage | Requires additional queries |
+| Avoids large embedded arrays | More relationship handling |
+| Efficient lecture queries | Slightly more complex data retrieval |
+| Cleaner separation of concerns | — |
 
-Student enrolled courses page
+**Decision:** Scalability and maintainability are prioritized over convenience.
 
-Course learning page
+### Why Separate Progress Collection?
 
-Progress bar
+- Progress belongs to an individual student and course.
+- Enables independent progress updates.
+- Keeps learning state separate from course content.
+- Simplifies progress retrieval and state management.
 
-Mark complete functionality
+### Why Not Store Courses in an Educator Array?
 
-Educator MyCourses page
+Storing all course IDs inside an educator document can become difficult to manage as the number of courses grows.
 
-Create course UI
+Instead, courses reference their educator directly:
 
-1️⃣2️⃣ DESIGN DECISIONS EXPLAINED
-Why Separate Lecture Collection?
+```javascript
+educator: ObjectId
+```
 
-Pros:
+This allows courses to be queried by educator and avoids maintaining a large course array in the User document.
 
-Scalable
+---
 
-Efficient queries
+## 13. Business Model
 
-Avoid document growth
+The platform follows a **Platform-as-a-Service (PaaS)** model for educators.
 
-Cleaner relational logic
+### Potential Revenue Streams
 
-Cons:
+| Revenue Model | Description |
+|---|---|
+| Commission | Platform earns a percentage of each course sale |
+| Subscription | Educators pay a monthly or annual fee |
+| Premium Analytics | Advanced insights for educators |
+| AI Recommendations | Personalized course discovery and recommendations |
 
-Requires extra queries
+---
 
-Decision:
-Scalability > convenience
+## 14. Development Roadmap
 
-Why Progress Separate?
+### Phase 2 — Course Management
 
-Pros:
+- [ ] Manage Course page
+- [ ] Add Lecture UI
+- [ ] Lecture listing UI
+- [ ] Delete lecture
+- [ ] Edit lecture
+- [ ] Educator analytics
 
-Per student
+### Phase 3 — Platform Expansion
 
-Efficient updates
+- [ ] Course search and filtering
+- [ ] Ratings and reviews
+- [ ] Course preview page
+- [ ] Stripe payment integration
+- [ ] Video streaming integration
+- [ ] Cloud storage integration
 
-Cleaner state management
+### Phase 4 — Intelligent Learning
 
-Why Not Store Courses in Educator Array?
+- [ ] AI-powered features
+- [ ] Personalized recommendations
+- [ ] Course completion certificates
 
-Because:
+---
 
-Not scalable for many courses
+## 15. Architecture Goals
 
-Mongo document size limit
+The platform is designed around the following principles:
 
-Better to query by reference
+- **Separation of Concerns** — Keep models, routes, middleware, and UI responsibilities distinct.
+- **Scalability** — Support multiple educators and growing course content.
+- **Multi-Tenant Safety** — Ensure educators can access only their own resources.
+- **Secure Authentication** — Use stateless JWT authentication and role-based authorization.
+- **Maintainability** — Follow a clean and professional project structure.
+- **Reliable Learning State** — Maintain accurate enrollment and progress information.
 
-1️⃣3️⃣ BUSINESS MODEL
+---
 
-This is designed as:
+## 16. Current Development Focus
 
-Platform-as-a-Service
+### Educator Dashboard → Course Management
 
-Future monetization:
+The current development focus is improving the educator's course management experience.
 
-Commission per course sale
+```text
+Educator Dashboard
+       │
+       ▼
+Manage Course
+       │
+       ▼
+Add Lecture UI
+       │
+       ▼
+Lecture Listing UI
+       │
+       ▼
+Edit / Delete Lecture
+```
 
-Monthly subscription for educators
+The immediate goal is to make course and lecture management intuitive, responsive, and easy for educators to use.
 
-Premium analytics
+---
 
-AI recommendations
+## Final Summary
 
-1️⃣4️⃣ FUTURE ROADMAP
-Phase 2
+This project is more than a basic CRUD application.
 
-Manage course page
+It demonstrates:
 
-Add lecture UI
+- Multi-tenant SaaS architecture
+- Role-based full-stack application design
+- Secure authentication lifecycle
+- Relational data modeling with MongoDB references
+- Course enrollment and purchase workflows
+- Student learning progress tracking
+- A foundation for a scalable education platform
 
-Delete lecture
-
-Edit lecture
-
-Educator analytics
-
-Phase 3
-
-Search & filtering
-
-Ratings & reviews
-
-Course preview page
-
-Stripe payment integration
-
-Video streaming service integration
-
-Cloud storage
-
-Phase 4
-
-AI features
-
-Personalized recommendations
-
-Course completion certificates
-
-1️⃣5️⃣ ARCHITECTURE GOALS
-
-We aim for:
-
-Clean separation of concerns
-
-Scalable Mongo relationships
-
-Proper RBAC
-
-Stateless backend
-
-Multi-tenant safety
-
-Professional folder structure
-
-1️⃣6️⃣ CURRENT FOCUS
-
-We are currently building:
-
-Educator Dashboard → Manage Course → Add Lecture UI → Lecture Listing UI
-
-FINAL SUMMARY
-
-This is not a CRUD project.
-
-This is:
-
-Multi-tenant SaaS architecture
-
-Role-based full-stack system
-
-Stateful learning engine
-
-Real-world monetization model
-
-Scalable Mongo design
-
-Proper authentication lifecycle
+**The long-term vision:** Provide educators with a simple, reliable platform to create and monetize online learning experiences — without needing to build and maintain their own technology.
