@@ -6,7 +6,9 @@
   "scripts": {
     "start": "node index.js",
     "test": "node --test",
+    "test:e2e": "node --test e2e/course-platform.e2e.js",
     "provision-admin": "node scripts/provisionAdmin.js",
+    "audit-indexes": "node scripts/auditIndexes.js",
     "ensure-indexes": "node scripts/ensureIndexes.js"
   },
   "keywords": [],

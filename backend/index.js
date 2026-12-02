@@ -67,7 +67,8 @@ async function startServer() {
 
 if (require.main === module) {
     startServer().catch((error) => {
-        console.error("Server startup failed:", error.name || "Error");
+        console.error("Server startup failed:", error.message);
+        console.error(error.stack);
         process.exitCode = 1;
     });
 }

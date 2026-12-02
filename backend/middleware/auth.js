@@ -121,7 +121,7 @@ async function requireCourseEnrollment(req, res, next) {
         progress = await progressmodel.findOneAndUpdate(
             { student: req.user.id, course: courseId },
             { $setOnInsert: { student: req.user.id, course: courseId } },
-            { new: true, upsert: true }
+            { returnDocument: "after", upsert: true }
         );
     } catch (error) {
         if (error.code !== 11000) {

@@ -1,206 +1,103 @@
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import api from "../../services/api";
-import Sidebar from "./course/Sidebar";
-import VideoSection from "./course/VideoSection";
-import ActionBar from "./course/ActionBar";
-import MaterialsSection from "./course/MaterialsSection";
-import PracticeSection from "./course/PracticeSection";
-import NotesSection from "./course/NotesSection";
-import { card } from "../../styles/theme";
+import { useParams } from "react-router-dom";
+import { useCourseLearn } from "../../features/coursePlayer/hooks/useCourseLearn.js";
+
+import LectureHeader from "../../features/coursePlayer/components/LectureHeader.jsx";
+import VideoPlayer from "../../features/coursePlayer/components/VideoPlayer.jsx";
+import TabsSection from "../../features/coursePlayer/components/TabsSection.jsx";
+import CurriculumSidebar from "../../features/coursePlayer/components/CurriculumSidebar.jsx";
 
 function CourseLearn() {
-  const { courseId } = useParams();
-  const navigate = useNavigate();
+    const { courseId } = useParams();
 
-  const [course, setCourse] = useState(null);
-  const [lectures, setLectures] = useState([]);
-  const [completedIds, setCompletedIds] = useState([]);
-  const [progress, setProgress] = useState(0);
-  const [totalLectures, setTotalLectures] = useState(0);
+    const {
+        course,
+        modules,
+        activeLecture,
+        setActiveLectureId,
+        completedIds,
+        progress,
+        loading,
+        error,
+    } = useCourseLearn(courseId);
 
-  const [activeLectureId, setActiveLectureId] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-
-        const res = await api.get(`/course/${courseId}/learn`);
-        const {
-          course,
-          lectures,
-          progress,
-          currentLecture,
-          stats
-        } = res.data || {};
-
-        setCourse(course || null);
-        setLectures(lectures || []);
-        setCompletedIds(progress?.completedLectures || []);
-        setProgress(progress?.percentage || 0);
-        setTotalLectures(stats?.totalLectures || (lectures || []).length || 0);
-        setActiveLectureId(currentLecture?._id || null);
-      } catch (err) {
-        if (err.response?.status === 403) {
-          navigate("/dashboard");
-          return;
-        }
-        console.error(err);
-        setError(err.response?.data?.message || "Failed to load course.");
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchData();
-  }, [courseId, navigate]);
-
-  const modules = useMemo(() => {
-    const groups = {};
-    lectures.forEach((lec) => {
-      const key = lec.module || "Module";
-      if (!groups[key]) groups[key] = [];
-      groups[key].push(lec);
-    });
-    return groups;
-  }, [lectures]);
-
-  const activeLecture =
-    lectures.find((l) => l._id === activeLectureId) || null;
-
-  const handleSelectLecture = (lectureId) => {
-    setActiveLectureId(lectureId);
-  };
-
-  const handleMarkComplete = async () => {
-    if (!activeLecture || completedIds.includes(activeLecture._id)) return;
-
-    try {
-      await api.post(
-        `/course/${courseId}/lecture/${activeLecture._id}/complete`
-      );
-
-      setCompletedIds((prev) => {
-        if (prev.includes(activeLecture._id)) return prev;
-
-        const updated = [...prev, activeLecture._id];
-        const newTotal = totalLectures || lectures.length || 0;
-
-        const pct =
-          newTotal > 0
-            ? Math.round((updated.length / newTotal) * 100)
-            : 0;
-
-        setProgress(pct);
-        return updated;
-      });
-    } catch (err) {
-      console.error(err);
+    // ================= LOADING =================
+    if (loading) {
+        return (
+            <div className="h-screen flex items-center justify-center bg-slate-50">
+                <p className="text-slate-500">Loading course...</p>
+            </div>
+        );
     }
-  };
 
-  // ================= LOADING =================
-  if (loading) {
+    // ================= ERROR =================
+    if (error) {
+        return (
+            <div className="h-screen flex items-center justify-center bg-slate-50">
+                <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
+                    {error}
+                </div>
+            </div>
+        );
+    }
+
+    // ================= NOT FOUND =================
+    if (!course) {
+        return (
+            <div className="h-screen flex items-center justify-center bg-slate-50">
+                <p className="text-slate-600">Course not found.</p>
+            </div>
+        );
+    }
+
+    // ================= MAIN UI =================
     return (
-      <div className="h-screen flex items-center justify-center bg-slate-50">
-        <p className="text-slate-500">Loading course...</p>
-      </div>
-    );
-  }
+  <div className="h-screen flex bg-slate-50 overflow-hidden">
 
-  // ================= ERROR =================
-  if (error) {
-    return (
-      <div className="h-screen flex items-center justify-center bg-slate-50">
-        <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {error}
-        </div>
-      </div>
-    );
-  }
-
-  // ================= NOT FOUND =================
-  if (!course) {
-    return (
-      <div className="h-screen flex items-center justify-center bg-slate-50">
-        <p className="text-slate-600">Course not found.</p>
-      </div>
-    );
-  }
-
-  // ================= MAIN UI =================
-  return (
-    <div className="flex h-screen bg-slate-50 overflow-hidden">
-
-      {/* LEFT SIDEBAR */}
-      <Sidebar
-        course={course}
+    {/* LEFT: CURRICULUM SIDEBAR */}
+    <div className="w-80 border-r bg-white overflow-y-auto">
+      <CurriculumSidebar
         modules={modules}
-        activeLectureId={activeLectureId}
+        activeLectureId={activeLecture?._id}
         completedIds={completedIds}
         progress={progress}
-        onSelectLecture={handleSelectLecture}
+        onSelectLecture={setActiveLectureId}
       />
+    </div>
 
-      {/* RIGHT CONTENT */}
-      <main className="flex-1 overflow-y-auto p-6 space-y-6">
+    {/* RIGHT: MAIN CONTENT */}
+    <div className="flex-1 flex flex-col">
+
+      {/* SCROLLABLE AREA */}
+      <div className="flex-1 overflow-y-auto p-6 space-y-6">
 
         {/* HEADER */}
-        <div className="flex items-center justify-between">
-          <h1 className="text-lg font-bold text-slate-900">
-            {activeLecture?.title}
-          </h1>
+        <LectureHeader
+          lecture={activeLecture}
+          module={activeLecture?.module}
+          progress={progress}
+          onNext={() => {
+            const allLectures = Object.values(modules).flat();
+            const currentIndex = allLectures.findIndex(
+              (l) => l._id === activeLecture?._id
+            );
 
-          <span className="text-sm font-semibold text-sky-600">
-            {progress}% completed
-          </span>
-        </div>
+            if (currentIndex !== -1 && currentIndex < allLectures.length - 1) {
+              setActiveLectureId(allLectures[currentIndex + 1]._id);
+            }
+          }}
+        />
 
         {/* VIDEO */}
-        <div className={`${card} overflow-hidden`}>
-          <VideoSection lecture={activeLecture} />
-        </div>
+        <VideoPlayer lecture={activeLecture} />
 
-        {/* ACTION BAR */}
-        <div className={`${card} p-4`}>
-          <ActionBar
-            course={course}
-            lecture={activeLecture}
-            progress={progress}
-            onMarkComplete={handleMarkComplete}
-            isCompleted={
-              !!activeLecture &&
-              completedIds.includes(activeLecture._id)
-            }
-          />
-        </div>
+        {/* TABS */}
+        <TabsSection lecture={activeLecture} />
 
-        {/* MATERIALS */}
-        <div className={`${card} p-4`}>
-          <MaterialsSection
-            materials={activeLecture?.materials || []}
-          />
-        </div>
-
-        {/* PRACTICE */}
-        <div className={`${card} p-4`}>
-          <PracticeSection
-            practiceSheet={activeLecture?.practiceSheet}
-          />
-        </div>
-
-        {/* NOTES */}
-        <div className={`${card} p-4`}>
-          <NotesSection />
-        </div>
-
-      </main>
+      </div>
     </div>
-  );
+
+  </div>
+);
 }
 
 export default CourseLearn;

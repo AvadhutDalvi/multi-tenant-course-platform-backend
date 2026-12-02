@@ -196,7 +196,7 @@ CourseRouter.post(
                     },
                 },
             }],
-            { new: true }
+            { returnDocument: "after", updatePipeline: true }
         );
         const alreadyCompleted = (req.progress.completedLectures || [])
             .some((id) => id.toString() === lectureId);
@@ -240,6 +240,37 @@ CourseRouter.patch(
     roleMiddleware("educator"),
     requireLectureOwner,
     publishLecture
+);
+
+CourseRouter.patch(
+    "/:courseId/publish",
+    authMiddleware,
+    roleMiddleware("educator"),
+    requireCourseOwner,
+    async function (req, res) {
+        try {
+            const course = req.course;
+            if (course.status !== "published") {
+                course.status = "published";
+                course.updatedAt = new Date();
+                await course.save();
+            }
+
+            return res.json({
+                message: "Course published successfully",
+                course: {
+                    _id: course._id,
+                    title: course.title,
+                    status: course.status,
+                },
+            });
+        } catch (error) {
+            console.error("Publish course failed", error);
+            return res.status(500).json({
+                message: "Failed to publish course",
+            });
+        }
+    }
 );
 
 // delete lecture (educator only, course + lecture ownership validated)
@@ -383,6 +414,14 @@ CourseRouter.post(
                 return res.status(403).json({ message: "Course is not available for purchase" });
             }
 
+            const existingPurchase = await purchasemodel.exists({
+                student: req.user.id,
+                course: courseId,
+            });
+            if (existingPurchase) {
+                return res.status(409).json({ message: "Course already purchased" });
+            }
+
             try {
                 await createEnrollment({
                     purchaseModel: purchasemodel,
@@ -517,6 +556,7 @@ CourseRouter.get(
                         title: course.title,
                         description: course.description,
                         price: course.price,
+                        image: course.image,
                         status: course.status || "draft",
                         students,
                         estimatedGrossRevenue: students * course.price,

@@ -1,29 +1,11 @@
-const lectures = [
-  {
-    id: 1,
-    title: "Introduction to Serif Fonts",
-    module: "Module 1: Fundamentals",
-    duration: "12:45",
-    iconType: "play",
-    editColor: "text-[#4F46E5]",
-  },
-  {
-    id: 2,
-    title: "The Anatomy of a Character",
-    module: "Module 1: Fundamentals",
-    duration: "18:20",
-    iconType: "play",
-    editColor: "text-[#4F46E5]",
-  },
-  {
-    id: 3,
-    title: "Visual Hierarchy Rules",
-    module: "Module 2: Layout & Composition",
-    duration: "24:00",
-    iconType: "text",
-    editColor: "text-[#E25463]",
-  },
-];
+import { useParams, useNavigate } from "react-router-dom";
+import api from "../../services/api";
+
+
+
+import { useState, useEffect } from "react";
+
+
 
 function DotsGridIcon() {
   return (
@@ -125,97 +107,159 @@ function ClockIcon() {
 }
 
 function ManageCourse() {
+
+  const { courseId } = useParams();
+
+  const [course, setCourse] = useState(null);
+  const [lectures, setLectures] = useState([]);;
+
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const fetchCourse = async () => {
+      try {
+        const res = await api.get(`/course/${courseId}`, {
+          headers: {
+            Authorization: `Bearer ${localStorage.getItem("token")}`,
+          },
+        });
+
+        const data = res.data;
+
+        if (data.course) {
+          setCourse(data.course);
+          setLectures(data.course.lectures || []);
+        }
+
+      } catch (error) {
+        console.error("Error fetching course:", error);
+      }
+    };
+
+    if (courseId) {
+      fetchCourse();
+    }
+  }, [courseId]);
+
+  const publishedLectureCount = lectures.filter((lecture) => lecture.status === "published").length;
+  const isCoursePublished = course?.status === "published";
+  const formattedPrice = Number.isFinite(Number(course?.price))
+    ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(course.price))
+    : "Not set";
+  const createdDate = course?.createdAt
+    ? new Date(course.createdAt).toLocaleDateString()
+    : "Unavailable";
+
+  if (!course) {
+    return <div className="p-6">Loading course...</div>;
+  }
+
+
+
+
   return (
-    <div className="min-h-screen bg-[#fbfbfe] px-4 py-6 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-[#fbfbfe] px-4 py-5 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-[1180px]">
-        <section className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_228px] lg:items-start">
+        {/* the main top bar with title and image  */}
+        <section className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_240px] lg:items-start">
           <div className="pt-1">
-            <div className="mb-3 flex items-center gap-3">
-              <span className="rounded-full bg-[#DDF7E8] px-4 py-1.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-[#6DB68A]">
-                Published
-              </span>
-              <span className="text-[24px] font-medium tracking-[-0.02em] text-[#8D98B3]">
-                Design &amp; Typography
+            <div className="mb-3 flex items-center gap-4">
+              <span
+                className={`rounded-full px-4 py-1.5 text-[12px] font-semibold uppercase tracking-[0.06em]
+                ${course?.status === "published"
+                    ? "bg-[#DDF7E8] text-[#6DB68A]"
+                    : "bg-[#FFF4D8] text-[#D79A00]"
+                  }`}
+              >
+                {course?.status || "Draft"}
               </span>
             </div>
 
-            <h1 className="max-w-[760px] text-[34px] font-semibold leading-[1.12] tracking-[-0.04em] text-[#111827] sm:text-[44px]">
-              Mastering Modern Typography
+            <h1 className="max-w-[760px] text-[30px] font-semibold leading-[1.12] tracking-[-0.04em] text-[#111827] sm:text-[38px]">
+              {course?.title}
             </h1>
 
-            <p className="mt-4 max-w-[720px] text-[18px] leading-[1.6] text-[#5F6B84]">
-              Deep dive into the world of type design and visual hierarchy. Learn to
-              curate fonts that speak louder than words in professional digital
-              interfaces.
+            <p className="mt-4 max-w-[720px] text-[16px] leading-[1.6] text-[#5F6B84]">
+              {course?.description}
             </p>
 
             <div className="mt-8 flex flex-wrap gap-4">
               <button
                 type="button"
-                className="rounded-full border border-[#5B4CF0] bg-white px-8 py-3.5 text-[24px] font-semibold tracking-[-0.03em] text-[#5748EE]"
+                className="rounded-full border border-[#5B4CF0] bg-white px-5 py-2 text-sm font-semibold text-[#5748EE] transition-all duration-200 hover:scale-105 hover:shadow-md"
               >
                 Edit Course
               </button>
-              <button
-                type="button"
-                className="rounded-full bg-[#4F35F4] px-8 py-3.5 text-[24px] font-semibold tracking-[-0.03em] text-white shadow-[0_10px_24px_rgba(79,53,244,0.24)]"
-              >
-                Publish Course
-              </button>
+
+              {course?.status !== "published" && (
+                <button
+                  type="button"
+                  className="rounded-full bg-[#4F35F4] px-5 py-2 text-sm font-semibold tracking-[-0.03em] text-white shadow-[0_10px_24px_rgba(79,53,244,0.24)] transition-all duration-200 hover:scale-105 hover:shadow-md"
+                >
+                  Publish Course
+                </button>
+              )}
             </div>
           </div>
 
-          <div className="mx-auto w-full max-w-[228px]">
-            <div className="relative h-[158px] overflow-hidden rounded-[28px] bg-[#1C6F73] shadow-md">
+          <div className="mx-auto w-full max-w-[240px]">
+            <div className="relative h-[170px] overflow-hidden rounded-[28px] shadow-md transition-all duration-300 ease-out hover:scale-105 hover:shadow-xl cursor-pointer">
+
+              {/* IMAGE */}
+              <img
+                src={course?.image}
+                alt="Course Thumbnail"
+                className="h-full w-full object-cover"
+              />
+
+              {/* OVERLAY */}
               <div className="absolute inset-0 bg-[radial-gradient(circle_at_25%_25%,rgba(255,255,255,0.14),transparent_38%),linear-gradient(180deg,rgba(9,58,63,0.12),rgba(8,39,44,0.16))]" />
-              <div className="absolute right-5 top-3 text-[24px] font-semibold uppercase tracking-[0.08em] text-[#16363E]/80">
+
+              {/* TEXT */}
+              {/* <div className="absolute right-5 top-3 text-[24px] font-semibold uppercase tracking-[0.08em] text-white/80">
                 Course
-              </div>
-              <div className="absolute left-10 top-[64px] text-[11px] uppercase tracking-[0.08em] text-white/65">
-                30% safe work
-              </div>
-              <div className="absolute left-4 top-[100px] rounded-full bg-white/95 px-4 py-1.5 text-[10px] font-semibold text-[#6557EF] shadow-sm">
+              </div> */}
+
+              {/* <div className="absolute left-4 top-[114px] rounded-full bg-white/95 px-4 py-1.5 text-[10px] font-semibold text-[#6557EF] shadow-sm">
                 Preview Thumbnail
-              </div>
+              </div> */}
+
             </div>
           </div>
         </section>
 
-        <section className="mt-14 rounded-[30px] bg-white px-7 py-6 shadow-[0_10px_32px_rgba(17,24,39,0.04)] ring-1 ring-[#F0F2F7] sm:px-8">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+        <section className="mt-10 rounded-[30px] bg-white px-6 py-5 shadow-[0_10px_32px_rgba(17,24,39,0.04)] ring-1 ring-[#F0F2F7] sm:px-6">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="min-w-0 flex-1">
               <p className="text-[14px] font-semibold uppercase tracking-[0.08em] text-[#8C97AE]">
-                Current Progress
+                Course content
               </p>
               <h2 className="mt-2 text-[25px] font-semibold tracking-[-0.03em] text-[#111827]">
-                7 / 12 lectures added
+                {lectures.length} {lectures.length === 1 ? "lecture" : "lectures"} added
               </h2>
             </div>
-
             <div className="flex items-center gap-2 self-start text-[16px] font-semibold text-[#4FB679] lg:self-auto">
               <span className="h-2.5 w-2.5 rounded-full bg-[#36C86B]" />
-              <span>Course is in Published</span>
+              <span>{publishedLectureCount} published</span>
             </div>
-          </div>
-
-          <div className="mt-5 h-3 overflow-hidden rounded-full bg-[#ECDDFF]">
-            <div className="h-full w-[58%] rounded-full bg-[#6335F6]" />
           </div>
         </section>
 
-        <section className="mt-14 grid gap-8 xl:grid-cols-[minmax(0,1fr)_360px]">
+        {/* Lecture Management */}
+        <section className="mt-10 grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
           <div>
             <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-              <h2 className="text-[28px] font-semibold tracking-[-0.04em] text-[#111827]">
+              <h2 className="text-[24px] font-semibold tracking-[-0.04em] text-[#111827]">
                 Lecture Management
               </h2>
 
               <button
                 type="button"
-                className="inline-flex items-center gap-2 text-[22px] font-semibold tracking-[-0.03em] text-[#5A48F2]"
+                onClick={() => navigate(`/dashboard/educator/add-lecture/${courseId}`)}
+                className="inline-flex items-center gap-2 text-[22px] font-semibold tracking-[-0.03em] text-[#5A48F2] transition-all duration-200 ease-out hover:shadow-[0_14px_32px_rgba(17,24,39,0.08)] hover:scale-[1.03]"
               >
-                <PlusCircleIcon />
-                <span>+ Add Lecture</span>
+                {/* <PlusCircleIcon /> */}
+                <span> + Add Lecture</span>
               </button>
             </div>
 
@@ -223,20 +267,20 @@ function ManageCourse() {
               {lectures.map((lecture) => (
                 <article
                   key={lecture.id}
-                  className="flex items-center gap-4 rounded-[24px] bg-white px-5 py-4 shadow-[0_10px_26px_rgba(17,24,39,0.04)] ring-1 ring-[#F2F3F7]"
+                  className="flex items-center gap-3 rounded-[24px] bg-white px-5 py-3 shadow-[0_10px_26px_rgba(17,24,39,0.04)] ring-1 ring-[#F2F3F7] transition-all duration-200 ease-out hover:shadow-[0_14px_32px_rgba(17,24,39,0.08)] hover:scale-[1.03]"
                 >
-                  <div className="flex shrink-0 items-center gap-4">
+                  <div className="flex shrink-0 items-center gap-3">
                     <div className="text-[#C8CEDD]">
                       <DotsGridIcon />
                     </div>
 
-                    <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#F4F6FB] text-[#5446EE]">
+                    <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#F4F6FB] text-[#5446EE]">
                       {lecture.iconType === "text" ? <TextIcon /> : <PlayCircleIcon />}
                     </div>
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <h3 className="truncate text-[18px] font-semibold tracking-[-0.03em] text-[#1B2434]">
+                    <h3 className="truncate text-[16px] font-semibold tracking-[-0.03em] text-[#1B2434]">
                       {lecture.title}
                     </h3>
 
@@ -253,33 +297,50 @@ function ManageCourse() {
                   <div className="flex shrink-0 items-center gap-3">
                     <button
                       type="button"
-                      className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#F6F7FB] text-[#5C667E]"
+                      className="flex items-center items-center justify-center rounded-xl text-[#5C667E] transition-all duration-200 ease-out hover:scale-105 hover:bg-gray-100 hover:shadow-md active:scale-95"
                       aria-label={`Preview ${lecture.title}`}
                     >
+
                       <EyeIcon />
                     </button>
                     <button
                       type="button"
-                      className={`flex h-12 w-12 items-center justify-center rounded-xl bg-[#F6F7FB] ${lecture.editColor}`}
+                      className={`flex items-center items-center justify-center rounded-xl ${lecture.editColor} transition-all duration-200 ease-out hover:scale-105 hover:bg-gray-100 hover:shadow-md active:scale-95`}
                       aria-label={`Edit ${lecture.title}`}
+
+                      onClick={() => {
+
+                        navigate(`/dashboard/educator/edit-lecture/${lecture._id}`)
+                      }}
                     >
                       <PencilIcon />
                     </button>
                     <button
                       type="button"
-                      className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#F6F7FB] text-[#5C667E]"
+                      className="flex items-center items-center justify-center rounded-xl text-[#5C667E] transition-all duration-200 ease-out hover:scale-105 hover:bg-gray-100 hover:shadow-md active:scale-95"
                       aria-label={`More options for ${lecture.title}`}
                     >
                       <MoreIcon />
                     </button>
                   </div>
+
+                  <span
+                    className={`text-xs font-semibold px-2 py-1 rounded-full ${lecture.status === "published"
+                      ? "bg-green-100 text-green-600"
+                      : lecture.status === "review"
+                        ? "bg-yellow-100 text-yellow-600"
+                        : "bg-gray-100 text-gray-500"
+                      }`}
+                  >
+                    {lecture.status}
+                  </span>
                 </article>
               ))}
             </div>
           </div>
 
-          <aside className="rounded-[30px] bg-[#FAFAFD] px-7 py-7 shadow-[0_10px_26px_rgba(17,24,39,0.04)] ring-1 ring-[#F1F2F6]">
-            <h2 className="text-[28px] font-semibold tracking-[-0.04em] text-[#1B2434]">
+          <aside className="rounded-[30px] bg-[#FAFAFD] px-6 py-6 shadow-[0_10px_26px_rgba(17,24,39,0.04)] ring-1 ring-[#F1F2F6]">
+            <h2 className="text-[24px] font-semibold tracking-[-0.04em] text-[#1B2434]">
               Course Settings
             </h2>
 
@@ -289,7 +350,7 @@ function ManageCourse() {
                   Pricing
                 </p>
                 <p className="mt-2 text-[28px] font-semibold tracking-[-0.04em] text-[#111827]">
-                  $89.00
+                  {formattedPrice}
                 </p>
               </div>
 
@@ -298,43 +359,43 @@ function ManageCourse() {
                   <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#B0B8CA]">
                     Status
                   </p>
-                  <div className="mt-2 inline-flex items-center gap-2 text-[18px] font-semibold text-[#45BB72]">
-                    <span className="h-2.5 w-2.5 rounded-full bg-[#37C86C]" />
-                    <span>Published</span>
+                  <div className={`mt-2 inline-flex items-center gap-2 text-[16px] font-semibold ${isCoursePublished ? "text-[#45BB72]" : "text-[#D79A00]"}`}>
+                    <span className={`h-2.5 w-2.5 rounded-full ${isCoursePublished ? "bg-[#37C86C]" : "bg-[#D79A00]"}`} />
+                    <span>{course.status || "Draft"}</span>
                   </div>
                 </div>
 
                 <div>
                   <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#B0B8CA]">
-                    Category
+                    Published Lectures
                   </p>
-                  <p className="mt-2 text-[18px] font-semibold text-[#374151]">Design</p>
+                  <p className="mt-2 text-[16px] font-semibold text-[#374151]">{publishedLectureCount}</p>
                 </div>
               </div>
 
               <div>
                 <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#B0B8CA]">
-                  Last Updated
+                  Created
                 </p>
-                <div className="mt-2 inline-flex items-center gap-2 text-[18px] font-semibold text-[#4B5563]">
+                <div className="mt-2 inline-flex items-center gap-2 text-[16px] font-semibold text-[#4B5563]">
                   <span className="text-[#B6BECE]">
                     <CalendarIcon />
                   </span>
-                  <span>Oct 24, 2024</span>
+                  <span>{createdDate}</span>
                 </div>
               </div>
             </div>
 
-            <div className="mt-14 space-y-4">
+            <div className="mt-10 space-y-4">
               <button
                 type="button"
-                className="w-full rounded-full border border-[#E1E5EF] bg-white px-6 py-4 text-[18px] font-semibold tracking-[-0.02em] text-[#374151]"
+                className="w-full rounded-full border border-[#E1E5EF] bg-white px-6 py-4 text-[16px] font-semibold tracking-[-0.02em] text-[#374151]"
               >
                 Course Analytics
               </button>
               <button
                 type="button"
-                className="w-full rounded-full border border-[#F4CDD3] bg-white px-6 py-4 text-[18px] font-semibold tracking-[-0.02em] text-[#E35C6B]"
+                className="w-full rounded-full border border-[#F4CDD3] bg-white px-6 py-4 text-[16px] font-semibold tracking-[-0.02em] text-[#E35C6B]"
               >
                 Unpublish Course
               </button>

@@ -8,7 +8,7 @@ async function createEnrollment({ purchaseModel, progressModel, studentId, cours
         await progressModel.findOneAndUpdate(
             { student: studentId, course: courseId },
             { $setOnInsert: { student: studentId, course: courseId } },
-            { new: true, upsert: true }
+            { returnDocument: "after", upsert: true }
         );
     } catch (error) {
         await purchaseModel.deleteOne({ _id: purchase._id }).catch((rollbackError) => {

@@ -36,10 +36,11 @@ node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 Before starting against an existing database, run the preflighted unique-index migration:
 
 ```powershell
+npm run audit-indexes
 npm run ensure-indexes
 ```
 
-It reports duplicate groups (including email duplicates after case/whitespace normalization) and refuses to create indexes if any exist; resolve or normalize records with a reviewed, backed-up data migration, then rerun the command. Do not delete records automatically.
+`npm run audit-indexes` is read-only and reports the document IDs in duplicate groups without printing their field values. It includes email duplicates after case/whitespace normalization. Review the report and take a backup before using `npm run ensure-indexes`; that migration refuses to create indexes if it finds duplicate groups. Resolve conflicts only with a reviewed data migration. Do not delete or merge records automatically.
 
 Start the backend with `npm start` (port 3000 by default). For the Vite frontend, set `VITE_API_BASE_URL` to the backend origin; it defaults to `http://localhost:3000`.
 
@@ -102,7 +103,14 @@ cd backend
 npm test
 ```
 
-The tests cover JWT validation/identity, role and educator ownership authorization, admin registration, enrollment compensation, progress calculations, and index declarations. Database-backed integration tests require a separately configured MongoDB instance and are not part of this test command.
+The unit tests cover JWT validation/identity, role and educator ownership authorization, admin registration, enrollment compensation, progress calculations, and schema declarations. Run the HTTP/database end-to-end workflows separately:
+
+```powershell
+cd backend
+npm run test:e2e
+```
+
+The E2E runner refuses to connect unless `MONGO_URL` selects `course-app-e2e-test`; it disables automatic index creation, uses process-only JWT secrets, mocks Cloudinary, and cleans up only accounts and records created by that run. It does not create indexes or run migrations. Sequential duplicate purchases are rejected by the API, but the compound unique index is still required to protect against concurrent requests. The purchase flow is simulated and does not use a payment gateway. Since there is no course-publishing endpoint, the runner marks only its own test course as published directly in the disposable test database so enrollment and progress can be exercised.
 
 ## Known limitations
 
