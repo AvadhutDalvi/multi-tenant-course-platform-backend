@@ -141,6 +141,14 @@ function ManageCourse() {
     }
   }, [courseId]);
 
+  const publishedLectureCount = lectures.filter((lecture) => lecture.status === "published").length;
+  const isCoursePublished = course?.status === "published";
+  const formattedPrice = Number.isFinite(Number(course?.price))
+    ? new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(Number(course.price))
+    : "Not set";
+  const createdDate = course?.createdAt
+    ? new Date(course.createdAt).toLocaleDateString()
+    : "Unavailable";
 
   if (!course) {
     return <div className="p-6">Loading course...</div>;
@@ -220,55 +228,21 @@ function ManageCourse() {
           </div>
         </section>
 
-        {/* PROGRESS SECTION */}
         <section className="mt-10 rounded-[30px] bg-white px-6 py-5 shadow-[0_10px_32px_rgba(17,24,39,0.04)] ring-1 ring-[#F0F2F7] sm:px-6">
-
-          {/* LOGIC */}
-          {(() => {
-            const totalLectures = 12; // later replace with course.totalLectures
-            const completedLectures = lectures.length;
-
-            const progressPercent = totalLectures
-              ? Math.round((completedLectures / totalLectures) * 100)
-              : 0;
-
-            return (
-              <>
-                {/* HEADER */}
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[14px] font-semibold uppercase tracking-[0.08em] text-[#8C97AE]">
-                      Current Progress
-                    </p>
-
-                    <h2 className="mt-2 text-[25px] font-semibold tracking-[-0.03em] text-[#111827]">
-                      {completedLectures} / {totalLectures} lectures added
-                    </h2>
-                  </div>
-
-                  {/* STATUS */}
-                  <div className="flex items-center gap-2 self-start text-[16px] font-semibold text-[#4FB679] lg:self-auto">
-                    <span className="h-2.5 w-2.5 rounded-full bg-[#36C86B]" />
-                    <span>
-                      {progressPercent === 100
-                        ? "Course is Published"
-                        : "Course is in Progress"}
-                    </span>
-                  </div>
-                </div>
-
-                {/* PROGRESS BAR */}
-                <div className="mt-5 h-3 overflow-hidden rounded-full bg-[#ECDDFF]">
-                  <div
-                    className="h-full rounded-full bg-[#6335F6]"
-                    style={{ width: `${progressPercent}%` }}
-                  />
-                </div>
-              </>
-            );
-          })()}
-
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="min-w-0 flex-1">
+              <p className="text-[14px] font-semibold uppercase tracking-[0.08em] text-[#8C97AE]">
+                Course content
+              </p>
+              <h2 className="mt-2 text-[25px] font-semibold tracking-[-0.03em] text-[#111827]">
+                {lectures.length} {lectures.length === 1 ? "lecture" : "lectures"} added
+              </h2>
+            </div>
+            <div className="flex items-center gap-2 self-start text-[16px] font-semibold text-[#4FB679] lg:self-auto">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#36C86B]" />
+              <span>{publishedLectureCount} published</span>
+            </div>
+          </div>
         </section>
 
         {/* Lecture Management */}
@@ -376,7 +350,7 @@ function ManageCourse() {
                   Pricing
                 </p>
                 <p className="mt-2 text-[28px] font-semibold tracking-[-0.04em] text-[#111827]">
-                  $89.00
+                  {formattedPrice}
                 </p>
               </div>
 
@@ -385,29 +359,29 @@ function ManageCourse() {
                   <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#B0B8CA]">
                     Status
                   </p>
-                  <div className="mt-2 inline-flex items-center gap-2 text-[16px] font-semibold text-[#45BB72]">
-                    <span className="h-2.5 w-2.5 rounded-full bg-[#37C86C]" />
-                    <span>Published</span>
+                  <div className={`mt-2 inline-flex items-center gap-2 text-[16px] font-semibold ${isCoursePublished ? "text-[#45BB72]" : "text-[#D79A00]"}`}>
+                    <span className={`h-2.5 w-2.5 rounded-full ${isCoursePublished ? "bg-[#37C86C]" : "bg-[#D79A00]"}`} />
+                    <span>{course.status || "Draft"}</span>
                   </div>
                 </div>
 
                 <div>
                   <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#B0B8CA]">
-                    Category
+                    Published Lectures
                   </p>
-                  <p className="mt-2 text-[16px] font-semibold text-[#374151]">Design</p>
+                  <p className="mt-2 text-[16px] font-semibold text-[#374151]">{publishedLectureCount}</p>
                 </div>
               </div>
 
               <div>
                 <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#B0B8CA]">
-                  Last Updated
+                  Created
                 </p>
                 <div className="mt-2 inline-flex items-center gap-2 text-[16px] font-semibold text-[#4B5563]">
                   <span className="text-[#B6BECE]">
                     <CalendarIcon />
                   </span>
-                  <span>Oct 24, 2024</span>
+                  <span>{createdDate}</span>
                 </div>
               </div>
             </div>

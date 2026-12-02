@@ -3,8 +3,7 @@ const mongoose = require("mongoose");
 const CourseRouter = Router();
 const { coursemodel, purchasemodel, lecturemodel, progressmodel, channelmodel } = require("../db");
 const { authMiddleware, roleMiddleware,requireCourseOwner,requireLectureOwner,requireCourseEnrollment} = require("../middleware/auth");
-const cloudinary = require("../cloudinary");
-const { uploadLectureFiles } = require("../middleware/upload");
+const { uploadLectureFiles, updateLectureFiles } = require("../middleware/upload");
 const { uploadLectureToCloudinary } = require("../utils/cloudinaryUploadLecture")
 const { updateLectureToCloudinary } = require("../utils/cloudinaryUpdateLecture")
 const { uploadCourseImage } = require("../middleware/upload.js");
@@ -12,14 +11,16 @@ const { uploadToCloudinary } = require("../utils/cloudinaryUpload.js");
 const { createLecture } = require("../utils/CreateLecture.js");
 const { updateLecture } = require("../utils/UpdateLecture.js");
 const { publishLecture } = require("../utils/publishLecture.js");
+const { getProgressCounts } = require("../utils/progress");
+const { cleanupTemporaryUploads } = require("../utils/tempUploads");
+const { deleteCloudinaryAssets } = require("../utils/deleteCloudinaryAssets");
+const { createEnrollment } = require("../utils/enrollment");
 
 
 // Consolidated LMS data for a course
 async function learnCourse(req, res) {
     try {
         const { courseId } = req.params;
-        const studentId = req.user.id;
-
         if (!mongoose.Types.ObjectId.isValid(courseId)) {
             return res.status(400).json({ message: "Invalid course ID" });
         }
@@ -28,7 +29,9 @@ async function learnCourse(req, res) {
         const progress = req.progress;
 
         // 2️⃣ Fetch course
-        const courseDoc = await coursemodel.findById(courseId).lean();
+        const courseDoc = await coursemodel.findById(courseId)
+            .select("title description price image channel createdAt status updatedAt")
+            .lean();
         if (!courseDoc) {
             return res.status(404).json({
                 message: "Course not found"
@@ -57,16 +60,18 @@ async function learnCourse(req, res) {
 
         // 3️⃣ Fetch lectures for this course
         const lectures = await lecturemodel
-            .find({ course: courseId })
+            .find({ course: courseId, status: "published" })
             .sort({ order: 1 })
             .lean();
 
         const totalLectures = lectures.length;
 
         // 4️⃣ Determine current lecture
-        const completedSet = new Set(
-            (progress.completedLectures || []).map((id) => String(id))
-        );
+        const progressCounts = getProgressCounts(progress, lectures);
+        const availableLectureIds = new Set(lectures.map((lecture) => lecture._id.toString()));
+        const completedLectureIds = (progress.completedLectures || [])
+            .filter((id) => availableLectureIds.has(id.toString()));
+        const completedSet = new Set(completedLectureIds.map((id) => id.toString()));
 
         let currentLecture = null;
         if (lectures.length > 0) {
@@ -76,26 +81,17 @@ async function learnCourse(req, res) {
         }
 
         // 5️⃣ Recalculate stats safely
-        const completedCount = lectures.filter((lec) =>
-            completedSet.has(String(lec._id))
-        ).length;
-
-        const percentage =
-            totalLectures === 0
-                ? 0
-                : Math.round((completedCount / totalLectures) * 100);
-
         return res.json({
             course,
             lectures,
             progress: {
-                completedLectures: progress.completedLectures || [],
-                percentage
+                completedLectures: completedLectureIds,
+                percentage: progressCounts.percentage
             },
             currentLecture,
             stats: {
                 totalLectures,
-                completedCount
+                completedCount: progressCounts.completed
             }
         });
     } catch (err) {
@@ -122,17 +118,16 @@ CourseRouter.get(
 
         const progress =req.progress;
 
-        const totalLectures = await lecturemodel.countDocuments({
-            course: courseId
-        });
-
-        const updatedPercentage =
-            totalLectures === 0 ? 0 : (progress.completedLectures.length / totalLectures) * 100;
+        const lectures = await lecturemodel.find({
+            course: courseId,
+            status: "published",
+        }).select("_id").lean();
+        const counts = getProgressCounts(progress, lectures);
 
         res.json({
-            completedLectures: progress.completedLectures.length,
-            totalLectures,
-            percentage: updatedPercentage
+            completedLectures: counts.completed,
+            totalLectures: counts.total,
+            percentage: counts.percentage
         });
     }
 );
@@ -156,41 +151,58 @@ CourseRouter.post(
 
         const { courseId, lectureId } = req.params;
 
-        //check the lecture belong to this course
+        if (!mongoose.Types.ObjectId.isValid(courseId) || !mongoose.Types.ObjectId.isValid(lectureId)) {
+            return res.status(400).json({ message: "Invalid course or lecture ID" });
+        }
+
         const lecture = await lecturemodel.findOne({
             _id: lectureId,
-            course: courseId
+            course: courseId,
+            status: "published",
         });
 
         if (!lecture) {
             return res.status(404).json({ message: "Lecture not found in this course" });
         }
 
-        // 1️⃣ Find progress
-        const progress = req.progress;
+        const publishedLectures = await lecturemodel.find({
+            course: courseId,
+            status: "published",
+        }).select("_id").lean();
+        const publishedIds = publishedLectures.map((item) => item._id);
+        const completedExpression = {
+            $setUnion: [
+                { $ifNull: ["$completedLectures", []] },
+                { $literal: [lecture._id] },
+            ],
+        };
+        const validCompletedCount = {
+            $size: {
+                $setIntersection: [completedExpression, { $literal: publishedIds }],
+            },
+        };
+        const totalLectures = publishedIds.length;
+        const progress = await progressmodel.findOneAndUpdate(
+            { student: req.user.id, course: courseId },
+            [{
+                $set: {
+                    completedLectures: completedExpression,
+                    percentage: totalLectures === 0 ? 0 : {
+                        $round: [{
+                            $multiply: [{
+                                $divide: [validCompletedCount, totalLectures],
+                            }, 100],
+                        }, 0],
+                    },
+                },
+            }],
+            { new: true }
+        );
+        const alreadyCompleted = (req.progress.completedLectures || [])
+            .some((id) => id.toString() === lectureId);
 
-        // 2️⃣ Prevent duplicate completion
-        if (progress.completedLectures.includes(lectureId)) {
-            return res.json({
-                message: "Lecture already completed"
-            });
-        }
-
-        // 3️⃣ Add lecture to completed list
-        progress.completedLectures.push(lectureId);
-
-        // 4️⃣ Recalculate percentage
-        const totalLectures = await lecturemodel.countDocuments({
-            course: courseId
-        });
-
-        progress.percentage =
-            (progress.completedLectures.length / totalLectures) * 100;
-
-        await progress.save();
-
-        res.json({
-            message: "Lecture marked as complete",
+        return res.json({
+            message: alreadyCompleted ? "Lecture already completed" : "Lecture marked as complete",
             percentage: progress.percentage
         });
     }
@@ -198,16 +210,6 @@ CourseRouter.post(
 
 
 
-
-CourseRouter.post(
-    "/:courseId/lecture/upload",
-    authMiddleware,
-    roleMiddleware("educator"),
-    requireCourseOwner,
-    requireCourseOwner,
-    uploadLectureFiles,
-    uploadLectureToCloudinary
-);
 
 // add lecture (educator only, ownership validated)
 CourseRouter.post(
@@ -226,7 +228,7 @@ CourseRouter.put(
     authMiddleware,
     roleMiddleware("educator"),
     requireLectureOwner,
-    uploadLectureFiles,
+    updateLectureFiles,
     updateLectureToCloudinary,
     updateLecture
 );
@@ -254,15 +256,6 @@ CourseRouter.delete(
                 return res.status(400).json({ message: "Invalid course or lecture ID" });
             }
 
-            const course = req.course;
-            if (!course) {
-                return res.status(404).json({ message: "Course not found" });
-            }
-            const channel = req.channel;
-            if (!channel || channel.owner.toString() !== req.user.id) {
-                return res.status(403).json({ message: "You cannot delete lectures from this course" });
-            }
-
             const lecture = await lecturemodel.findOne({
                 _id: lectureId,
                 course: courseId
@@ -272,10 +265,13 @@ CourseRouter.delete(
             }
 
             await lecturemodel.findByIdAndDelete(lectureId);
-            course.lectures = course.lectures.filter(
-                (id) => id.toString() !== lectureId
-            );
-            await course.save();
+
+            await deleteCloudinaryAssets({
+                video: lecture.video,
+                thumbnail: lecture.thumbnail,
+                materials: lecture.materials,
+                practiceSheet: lecture.practiceSheet,
+            });
 
             const lectures = await lecturemodel
                 .find({ course: courseId })
@@ -284,7 +280,8 @@ CourseRouter.delete(
 
             res.json({ message: "Lecture deleted", lectures });
         } catch (error) {
-            res.status(500).json({ message: error.message || "Failed to delete lecture" });
+            console.error("Delete lecture failed", error);
+            res.status(500).json({ message: "Failed to delete lecture" });
         }
     }
 );
@@ -319,33 +316,35 @@ CourseRouter.get(
             const enrolledCourses = await Promise.all(
                 purchases.map(async (p) => {
                     const course = p.course;
+                    if (!course) {
+                        return null;
+                    }
 
                     const progress = progressMap.get(course._id.toString());
 
-                    // count lectures
-                    const totalLectures = await lecturemodel.countDocuments({
-                        course: course._id
-                    });
+                    const lectures = await lecturemodel.find({
+                        course: course._id,
+                        status: "published",
+                    }).select("_id").lean();
+                    const counts = progress
+                        ? getProgressCounts(progress, lectures)
+                        : { completed: 0, percentage: 0 };
 
                     return {
                         _id: course._id,
                         title: course.title,
                         description: course.description,
                         price: course.price,
-                        instructor: course.owner,
                         image: course.image,
-                        // 🔥 NEW DATA
-                        progress: progress?.percentage || 0,
-                        completedLectures: progress?.completedLectures.length || 0,
-                        totalLectures: totalLectures,
-
-
+                        progress: counts.percentage,
+                        completedLectures: counts.completed,
+                        totalLectures: lectures.length,
                     };
                 })
             );
 
             res.json({
-                courses: enrolledCourses
+                courses: enrolledCourses.filter(Boolean)
             });
 
         } catch (err) {
@@ -367,6 +366,9 @@ CourseRouter.post(
         const { courseId } = req.body;
 
         try {
+            if (!mongoose.Types.ObjectId.isValid(courseId)) {
+                return res.status(400).json({ message: "Invalid course ID" });
+            }
             // 1️⃣ Check course exists
             const course = await coursemodel.findById(courseId);
 
@@ -381,36 +383,26 @@ CourseRouter.post(
                 return res.status(403).json({ message: "Course is not available for purchase" });
             }
 
-            // 2️⃣ Check duplicate purchase
-            const existingPurchase = await purchasemodel.findOne({
-                student: req.user.id,
-                course: courseId
-            });
-
-            if (existingPurchase) {
-                return res.status(400).json({
-                    message: "Course already purchased"
+            try {
+                await createEnrollment({
+                    purchaseModel: purchasemodel,
+                    progressModel: progressmodel,
+                    studentId: req.user.id,
+                    courseId,
                 });
+            } catch (error) {
+                if (error.code === 11000) {
+                    return res.status(409).json({ message: "Course already purchased" });
+                }
+                throw error;
             }
 
-            // 3️⃣ Create purchase
-            await purchasemodel.create({
-                student: req.user.id,
-                course: courseId
-            });
-
-            await progressmodel.create({
-                student: req.user.id,
-                course: courseId,
-                completedLectures: [],
-                percentage: 0
-            });
-
-            res.json({
+            return res.status(201).json({
                 message: "Course purchased successfully"
             });
 
         } catch (err) {
+            console.error("Course purchase failed", err);
             res.status(500).json({
                 message: "Error purchasing course"
             });
@@ -432,45 +424,62 @@ CourseRouter.post(
     uploadCourseImage, // 👈 multer middleware
     async function (req, res) {
         const { title, description, price } = req.body;
+        let imageAsset;
 
         try {
+            const parsedPrice = Number(price);
+            if (typeof title !== "string" || !title.trim() || title.trim().length > 150) {
+                await cleanupTemporaryUploads(req.file ? [req.file] : []);
+                return res.status(400).json({ message: "A course title of at most 150 characters is required" });
+            }
+            if (price === undefined || String(price).trim() === "" || !Number.isFinite(parsedPrice) || parsedPrice < 0) {
+                await cleanupTemporaryUploads(req.file ? [req.file] : []);
+                return res.status(400).json({ message: "Course price must be a non-negative number" });
+            }
+            if (description !== undefined && (typeof description !== "string" || description.length > 20000)) {
+                await cleanupTemporaryUploads(req.file ? [req.file] : []);
+                return res.status(400).json({ message: "Course description is invalid" });
+            }
+
             // 🔒 Check educator channel
             const channel = await channelmodel.findOne({ owner: req.user.id });
             if (!channel) {
+                await cleanupTemporaryUploads(req.file ? [req.file] : []);
                 return res.status(400).json({
                     message: "You must create a channel before creating courses"
                 });
             }
 
-            // 🖼️ Default thumbnail
-            let imageURL = "https://res.cloudinary.com/demo/image/upload/v1312461204/sample.jpg";
+            let imageURL;
 
             // ☁️ Upload image if provided
             if (req.file) {
-                const result = await uploadToCloudinary(req.file, "courses");
-                imageURL = result.url;
+                imageAsset = await uploadToCloudinary(req.file, "courses");
+                imageURL = imageAsset.url;
             }
 
             // 💾 Create course
             const course = await coursemodel.create({
-                title,
-                description,
-                price,
+                title: title.trim(),
+                description: description?.trim(),
+                price: parsedPrice,
                 image: imageURL,
                 channel: channel._id
             });
 
             // 📤 Response
-            res.json({
+            return res.status(201).json({
                 message: "Course created successfully",
                 courseId: course._id
             });
 
         } catch (err) {
+            await deleteCloudinaryAssets({ thumbnail: imageAsset });
+            await cleanupTemporaryUploads(req.file ? [req.file] : []);
             console.error("Create Course Error:", err);
 
             res.status(500).json({
-                message: err.message || "Error creating course"
+                message: "Error creating course"
             });
         }
     }
@@ -503,8 +512,6 @@ CourseRouter.get(
                         course: course._id
                     });
 
-                    const revenue = students * course.price;
-
                     return {
                         _id: course._id,
                         title: course.title,
@@ -512,8 +519,8 @@ CourseRouter.get(
                         price: course.price,
                         status: course.status || "draft",
                         students,
-                        revenue,
-                        rating: 4.5 // placeholder for now
+                        estimatedGrossRevenue: students * course.price,
+                        revenueIsEstimate: true,
                     };
                 })
             );
@@ -524,8 +531,9 @@ CourseRouter.get(
             });
 
         } catch (error) {
+            console.error("Fetch educator courses failed", error);
             res.status(500).json({
-                message: error.message || "Error fetching educator courses"
+                message: "Error fetching educator courses"
             });
         }
     }
@@ -535,7 +543,9 @@ CourseRouter.get(
 
 //all
 CourseRouter.get("/all", async function (req, res) {
-    const courses = await coursemodel.find({ status: "published" });
+    const courses = await coursemodel.find({ status: "published" })
+        .select("title description price image channel createdAt status updatedAt")
+        .lean();
     res.json({ courses });
 });
 
@@ -570,12 +580,13 @@ CourseRouter.get("/:courseId",
 
             res.json({
                 course: {
-                    ...course,
+                    ...course.toObject(),
                     lectures
                 }
             });
         } catch (error) {
-            res.status(500).json({ message: error.message });
+            console.error("Fetch educator course failed", error);
+            res.status(500).json({ message: "Failed to fetch course" });
         }
     });
 
@@ -589,6 +600,10 @@ CourseRouter.get(
     async (req, res) => {
         try {
             const { lectureId } = req.params;
+
+            if (!mongoose.Types.ObjectId.isValid(lectureId)) {
+                return res.status(400).json({ message: "Invalid lecture ID" });
+            }
 
             const lecture = await lecturemodel.findById(lectureId);
             if (!lecture) return res.status(404).json({ message: "Lecture not found" });
@@ -604,8 +619,9 @@ CourseRouter.get(
             res.json({ lecture });
 
         } catch (error) {
+            console.error("Fetch educator lecture failed", error);
             res.status(500).json({
-                message: error.message
+                message: "Failed to fetch lecture"
             });
         }
     }

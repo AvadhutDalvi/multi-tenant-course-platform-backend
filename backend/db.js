@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 
 const Schema = mongoose.Schema;
+mongoose.set("autoIndex", false);
 
 const progressSchema = new Schema({
     student: {
@@ -21,13 +22,16 @@ const progressSchema = new Schema({
     ],
     percentage: {
         type: Number,
-        default: 0
+        default: 0,
+        min: 0,
+        max: 100,
     }
 });
+progressSchema.index({ student: 1, course: 1 }, { unique: true, name: "uniq_progress_student_course" });
 
 
 const userschema = new Schema({
-    email: { type: String, unique: true, required: true },
+    email: { type: String, unique: true, required: true, lowercase: true, trim: true, maxlength: 254 },
     password: { type: String, required: true },
     firstname: { type: String, required: true },
     lastname: { type: String, required: true },
@@ -58,6 +62,7 @@ const channelSchema = new Schema({
         default: Date.now
     }
 });
+channelSchema.index({ owner: 1 }, { unique: true, name: "uniq_channel_owner" });
 
 channelSchema.pre("save", function () {
     if (!this.slug && this.name) {
@@ -71,19 +76,12 @@ channelSchema.pre("save", function () {
 const courseschema = new mongoose.Schema({
     title: { type: String, required: true },
     description: String,
-    price: { type: Number, required: true },
+    price: { type: Number, required: true, min: 0 },
     image: String,
     channel: {
         type: mongoose.Schema.Types.ObjectId,
         ref: "channels",
         required: true
-    },
-    lectures: {
-        type: [{
-            type: mongoose.Schema.Types.ObjectId,
-            ref: "lectures"
-        }],
-        default: []
     },
     createdAt: {
         type: Date,
@@ -135,7 +133,8 @@ const lectureschema = new Schema({
 
     order: {
         type: Number,
-        default: 0
+        default: 1,
+        min: 1,
     },
 
     duration: {
@@ -149,7 +148,7 @@ const lectureschema = new Schema({
         },
         public_id: {
             type: String,
-            required: true
+             required: false
         }
     },
 
@@ -211,6 +210,7 @@ const lecturemodel = mongoose.model("lectures", lectureschema);
 const usermodel = mongoose.model("users", userschema);
 const channelmodel = mongoose.model("channels", channelSchema);
 const coursemodel = mongoose.model("courses", courseschema);
+purchaseschema.index({ student: 1, course: 1 }, { unique: true, name: "uniq_purchase_student_course" });
 const purchasemodel = mongoose.model("purchases", purchaseschema);
 
 module.exports = {

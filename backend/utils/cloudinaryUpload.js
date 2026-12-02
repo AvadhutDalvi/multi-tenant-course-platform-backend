@@ -1,33 +1,23 @@
-import cloudinary from "../cloudinary.js";
+const cloudinary = require("../cloudinary");
+const { cleanupTemporaryUploads } = require("./tempUploads");
 
-/**
- * Upload a single file (image/video) from multer memory buffer to Cloudinary
- */
-export const uploadToCloudinary = async (file, folder = "general") => {
-  try {
-    if (!file) {
-      throw new Error("No file provided");
+async function uploadToCloudinary(file, folder = "general") {
+    if (!file?.path) {
+        throw new Error("No upload file was provided");
     }
 
-    // Convert buffer → base64
-    const b64 = Buffer.from(file.buffer).toString("base64");
+    try {
+        const result = await cloudinary.uploader.upload(file.path, {
+            folder,
+            resource_type: "auto",
+        });
+        return {
+            url: result.secure_url,
+            public_id: result.public_id,
+        };
+    } finally {
+        await cleanupTemporaryUploads([file]);
+    }
+}
 
-    // Create data URI
-    const dataURI = `data:${file.mimetype};base64,${b64}`;
-
-    // Upload to Cloudinary
-    const result = await cloudinary.uploader.upload(dataURI, {
-      folder,
-      resource_type: "auto", // handles image/video automatically
-    });
-
-    return {
-      url: result.secure_url,
-      public_id: result.public_id,
-    };
-
-  } catch (error) {
-    console.error("Cloudinary Upload Error:", error);
-    throw new Error("Failed to upload file to Cloudinary");
-  }
-};
+module.exports = { uploadToCloudinary };

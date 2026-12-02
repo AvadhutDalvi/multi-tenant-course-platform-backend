@@ -1,7 +1,9 @@
-const { coursemodel, channelmodel, lecturemodel } = require("../db");
+const { lecturemodel } = require("../db");
 const { deleteCloudinaryAssets } = require("../utils/deleteCloudinaryAssets");
 
 async function createLecture(req, res) {
+  let createdLecture;
+  let lectureSaved = false;
   try {
     const { courseId } = req.params;
 
@@ -15,27 +17,41 @@ async function createLecture(req, res) {
     } = req.body;
 
     // 🔥 1. BASIC VALIDATION
-    if (!title?.trim()) {
+    if (typeof title !== "string" || !title.trim()) {
+      await deleteCloudinaryAssets(req.uploadedFiles);
       return res.status(400).json({
         message: "Lecture title is required"
       });
     }
 
-    if (!module?.trim()) {
+    if (typeof module !== "string" || !module.trim()) {
+      await deleteCloudinaryAssets(req.uploadedFiles);
       return res.status(400).json({
         message: "Module is required"
       });
     }
+    if (title.trim().length > 150 || module.trim().length > 100 ||
+        (description !== undefined && (typeof description !== "string" || description.length > 20000)) ||
+        (duration !== undefined && (typeof duration !== "string" || duration.length > 20))) {
+      await deleteCloudinaryAssets(req.uploadedFiles);
+      return res.status(400).json({ message: "Lecture fields are invalid" });
+    }
+    if (status !== undefined && !["draft", "review", "published"].includes(status)) {
+      await deleteCloudinaryAssets(req.uploadedFiles);
+      return res.status(400).json({ message: "Invalid lecture status" });
+    }
 
     // order optional → auto assign if not provided
-    let lectureOrder = Number(order);
+    let lectureOrder = order === undefined || order === "" ? null : Number(order);
 
-    // 🔥 2. VERIFY COURSE + OWNERSHIP
-    const course = req.course;
+    if (lectureOrder !== null && (!Number.isInteger(lectureOrder) || lectureOrder < 1)) {
+      await deleteCloudinaryAssets(req.uploadedFiles);
+      return res.status(400).json({
+        message: "Lecture order must be a positive whole number"
+      });
+    }
 
-    const channel = req.channel;
-
-    // 🔥 3. GET UPLOADED FILES FROM MIDDLEWARE
+    // 🔥 2. GET UPLOADED FILES FROM MIDDLEWARE
     const {
       video,
       thumbnail,
@@ -44,13 +60,14 @@ async function createLecture(req, res) {
     } = req.uploadedFiles || {};
 
     if (!video) {
+      await deleteCloudinaryAssets(req.uploadedFiles);
       return res.status(400).json({
         message: "Video upload failed or missing"
       });
     }
 
     // 🔥 4. AUTO ORDER (if not provided)
-    if (!lectureOrder || lectureOrder < 1) {
+    if (lectureOrder === null) {
       const count = await lecturemodel.countDocuments({ course: courseId });
       lectureOrder = count + 1;
     }
@@ -72,14 +89,11 @@ async function createLecture(req, res) {
       practiceSheet: practiceSheet || undefined,
     };
 
-    // 🔥 6. CREATE LECTURE
-    const lecture = await lecturemodel.create(lectureData);
+    // 🔥 5. CREATE LECTURE
+    createdLecture = await lecturemodel.create(lectureData);
+    lectureSaved = true;
 
-    // 🔥 7. LINK TO COURSE
-    course.lectures.push(lecture._id);
-    await course.save();
-
-    // 🔥 8. RETURN UPDATED LECTURES
+    // 🔥 6. RETURN UPDATED LECTURES
     const lectures = await lecturemodel
       .find({ course: courseId })
       .sort({ order: 1 })
@@ -87,31 +101,24 @@ async function createLecture(req, res) {
 
     return res.status(201).json({
       message: "Lecture added successfully",
-      lecture,
+      lecture: createdLecture,
       lectures
     });
 
   } catch (error) {
 
     //rollback the cloudinary files
-    try {
-
+    if (!lectureSaved) {
+      if (createdLecture) {
+        await lecturemodel.deleteOne({ _id: createdLecture._id });
+      }
       await deleteCloudinaryAssets(req.uploadedFiles);
-
-    } catch (rollbackError) {
-
-      console.error(
-        "Rollback failed:",
-        rollbackError
-      );
-
     }
 
     console.error("createLecture:", error);
 
     return res.status(500).json({
-      message: "Failed to create lecture",
-      error: error.message
+      message: "Failed to create lecture"
     });
   }
 }

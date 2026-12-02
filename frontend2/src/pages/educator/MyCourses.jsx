@@ -111,11 +111,13 @@ function SummaryCard({ card }) {
             {card.value}
           </p>
         </div>
-
         <div className="flex h-12 w-12 items-center justify-center rounded-full bg-indigo-50 text-indigo-500">
           <SummaryIcon type={card.icon} />
         </div>
       </div>
+      {card.note && (
+        <p className="mt-3 text-xs leading-5 text-slate-400">{card.note}</p>
+      )}
     </article>
   );
 }
@@ -208,9 +210,8 @@ function InstructorMyCoursesPage() {
 
   const formattedCourses = courses.map((course, index) => {
     const students = Number(course.students) || 0;
-    const revenue = Number(course.revenue ?? course.price ?? 0) || 0;
-    const rating = Number(course.rating ?? 4.8);
-    const status = (course.status || "live").toLowerCase();
+    const estimatedRevenue = Number(course.estimatedGrossRevenue) || 0;
+    const status = (course.status || "draft").toLowerCase();
 
     const badge =
       status === "draft"
@@ -231,16 +232,15 @@ function InstructorMyCoursesPage() {
       imageTone: imageTones[index % imageTones.length],
       meta: isDraft
         ? [
-            { icon: "progress", text: "In Progress 80% Done" },
-            { icon: "calendar", text: "Updated 2 days ago" },
+            { icon: "progress", text: "Not available to students" },
           ]
         : [
             { icon: "students", text: `${formatNumber(students)} Students` },
-            { icon: "revenue", text: `${formatCurrency(revenue)} Revenue` },
+            { icon: "revenue", text: `${formatCurrency(estimatedRevenue)} Estimated gross` },
             isReview
               ? { icon: "review", text: "Pending Review" }
-              : { icon: "rating", text: `${rating.toFixed(1)} Rating` },
-          ],
+              : null,
+          ].filter(Boolean),
       primaryAction: isDraft ? "Resume" : isReview ? "Edit Draft" : "Edit Course",
       secondaryAction: isDraft ? "Discard" : "Analytics",
       primaryTone: isReview
@@ -258,7 +258,7 @@ function InstructorMyCoursesPage() {
     0,
   );
   const totalRevenue = courses.reduce(
-    (sum, course) => sum + (Number(course.revenue ?? course.price ?? 0) || 0),
+    (sum, course) => sum + (Number(course.estimatedGrossRevenue) || 0),
     0,
   );
 
@@ -274,9 +274,10 @@ function InstructorMyCoursesPage() {
       icon: "students",
     },
     {
-      label: "Monthly Revenue",
+      label: "Estimated Gross Revenue",
       value: formatCurrency(totalRevenue),
       icon: "revenue",
+      note: "Recorded purchases multiplied by current course price. This is not settled payment revenue.",
     },
   ];
 

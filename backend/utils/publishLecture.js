@@ -23,9 +23,9 @@ async function publishLecture(req, res) {
         });
 
     } catch (err) {
-
+        console.error("Publish lecture failed", err);
         return res.status(500).json({
-            message: err.message,
+            message: "Failed to publish lecture",
         });
 
     }

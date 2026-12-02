@@ -5,6 +5,8 @@ const { channelmodel, coursemodel } = require("../db");
 const { authMiddleware, roleMiddleware } = require("../middleware/auth");
 const {uploadToCloudinary}=require("../utils/cloudinaryUpload")
 const { uploadChannelImages } =require ("../middleware/upload.js");
+const { cleanupTemporaryUploads } = require("../utils/tempUploads");
+const { deleteCloudinaryAssets } = require("../utils/deleteCloudinaryAssets");
 
 function slugify(text) {
     return text
@@ -14,6 +16,10 @@ function slugify(text) {
         .replace(/[^a-z0-9-]/g, "")
         .replace(/-+/g, "-")
         .replace(/^-|-$/g, "") || "channel";
+}
+
+function escapeRegex(value) {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 async function ensureUniqueSlug(baseSlug) {
@@ -36,10 +42,13 @@ ChannelRouter.post(
   roleMiddleware("educator"),
   uploadChannelImages, // 👈 multer middleware
   async (req, res) => {
+    let logoAsset;
+    let bannerAsset;
     try {
       // 🔒 Check if channel already exists
       const existing = await channelmodel.findOne({ owner: req.user.id });
       if (existing) {
+        await cleanupTemporaryUploads(req.files || {});
         return res.status(400).json({
           message: "You already have a channel. Only one channel per educator is allowed."
         });
@@ -49,8 +58,13 @@ ChannelRouter.post(
       const { name, description, slug: bodySlug } = req.body;
 
       // ✅ Validation
-      if (!name || typeof name !== "string" || !name.trim()) {
+      if (!name || typeof name !== "string" || !name.trim() || name.trim().length > 100) {
+        await cleanupTemporaryUploads(req.files || {});
         return res.status(400).json({ message: "Channel name is required" });
+      }
+      if (description !== undefined && (typeof description !== "string" || description.length > 20000)) {
+        await cleanupTemporaryUploads(req.files || {});
+        return res.status(400).json({ message: "Channel description is invalid" });
       }
 
       // 🔗 Slug logic (unchanged)
@@ -61,32 +75,44 @@ ChannelRouter.post(
 
       const slug = await ensureUniqueSlug(baseSlug);
 
-      // 🖼️ Default images
-      let logo = "https://res.cloudinary.com/demo/image/upload/sample.jpg";
-      let banner = "https://res.cloudinary.com/demo/image/upload/sample.jpg";
-
+      let logo;
+      let banner;
       // ☁️ Upload logo (if provided)
       if (req.files?.logo && req.files.logo[0]) {
-        const result = await uploadToCloudinary(req.files.logo[0], "channels/logo");
-        logo = result.url;
+        logoAsset = await uploadToCloudinary(req.files.logo[0], "channels/logo");
+        logo = logoAsset.url;
       }
 
       // ☁️ Upload banner (if provided)
       if (req.files?.banner && req.files.banner[0]) {
-        const result = await uploadToCloudinary(req.files.banner[0], "channels/banner");
-        banner = result.url;
+        bannerAsset = await uploadToCloudinary(req.files.banner[0], "channels/banner");
+        banner = bannerAsset.url;
       }
 
       // 💾 Create channel
-      const channel = await channelmodel.create({
-        name: name.trim(),
-        slug,
-        description:
-          description != null ? String(description).trim() : undefined,
-        logo,
-        banner,
-        owner: req.user.id
-      });
+      let channel;
+      try {
+        channel = await channelmodel.create({
+          name: name.trim(),
+          slug,
+          description:
+            description != null ? String(description).trim() : undefined,
+          logo,
+          banner,
+          owner: req.user.id
+        });
+      } catch (error) {
+        if (error.code === 11000) {
+          await Promise.all([
+            deleteCloudinaryAssets({ thumbnail: logoAsset }),
+            deleteCloudinaryAssets({ thumbnail: bannerAsset }),
+          ]);
+          return res.status(409).json({
+            message: "This educator already has a channel or the channel slug is taken"
+          });
+        }
+        throw error;
+      }
 
       // 📤 Response
       res.status(201).json({
@@ -104,10 +130,15 @@ ChannelRouter.post(
       });
 
     } catch (err) {
+      await Promise.all([
+        deleteCloudinaryAssets({ thumbnail: logoAsset }),
+        deleteCloudinaryAssets({ thumbnail: bannerAsset }),
+        cleanupTemporaryUploads(req.files || {}),
+      ]);
       console.error("Create Channel Error:", err);
 
       res.status(500).json({
-        message: err.message || "Failed to create channel"
+        message: "Failed to create channel"
       });
     }
   }
@@ -128,8 +159,9 @@ ChannelRouter.get(
             }
             res.json({ channel });
         } catch (err) {
+            console.error("Fetch educator channel failed", err);
             res.status(500).json({
-                message: err.message || "Failed to fetch channel"
+                message: "Failed to fetch channel"
             });
         }
     }
@@ -141,17 +173,21 @@ ChannelRouter.get(
     async (req, res) => {
         try {
             const slug = req.params.slug.trim().toLowerCase();
-            const channel = await channelmodel.findOne({ slug }).lean();
+            const channel = await channelmodel.findOne({ slug })
+                .select("name slug description logo banner createdAt")
+                .lean();
             if (!channel) {
                 return res.status(404).json({ message: "Channel not found" });
             }
             const courses = await coursemodel
                 .find({ channel: channel._id,status: "published"  })
+                .select("title description price image channel createdAt status updatedAt")
                 .lean();
             res.json({ courses });
         } catch (err) {
+            console.error("Fetch channel courses failed", err);
             res.status(500).json({
-                message: err.message || "Failed to fetch courses"
+                message: "Failed to fetch courses"
             });
         }
     }
@@ -163,12 +199,15 @@ ChannelRouter.get(
     async (req, res) => {
         try {
             const slug = req.params.slug.trim().toLowerCase();
-            const channel = await channelmodel.findOne({ slug }).lean();
+            const channel = await channelmodel.findOne({ slug })
+                .select("name slug description logo banner createdAt")
+                .lean();
             if (!channel) {
                 return res.status(404).json({ message: "Channel not found" });
             }
             const courses = await coursemodel
                 .find({ channel: channel._id ,status: "published" })
+                .select("title description price image channel createdAt status updatedAt")
                 .lean();
             res.json({
                 channel: {
@@ -177,8 +216,9 @@ ChannelRouter.get(
                 }
             });
         } catch (err) {
+            console.error("Fetch channel failed", err);
             res.status(500).json({
-                message: err.message || "Failed to fetch channel"
+                message: "Failed to fetch channel"
             });
         }
     }
@@ -189,11 +229,14 @@ ChannelsListRouter.get(
     "/",
     async (req, res) => {
         try {
-            const channels = await channelmodel.find({}).lean().select("-__v");
+            const channels = await channelmodel.find({})
+                .select("name slug description logo banner createdAt")
+                .lean();
             res.json({ channels });
         } catch (err) {
+            console.error("Fetch channels failed", err);
             res.status(500).json({
-                message: err.message || "Failed to fetch channels"
+                message: "Failed to fetch channels"
             });
         }
     }
@@ -204,13 +247,16 @@ ChannelsListRouter.get("/search", async (req, res) => {
     try {
         const { q } = req.query;
 
-        if (!q || !q.trim()) {
+        if (typeof q !== "string" || !q.trim()) {
             return res.json({ channels: [] });
+        }
+        if (q.length > 80) {
+            return res.status(400).json({ message: "Search query is too long" });
         }
 
         const channels = await channelmodel.find({
-            name: { $regex: q, $options: "i" }
-        }).select("name slug description logo");
+            name: { $regex: escapeRegex(q.trim()), $options: "i" }
+        }).select("name slug description logo").limit(20);
 
         res.json({ channels });
 

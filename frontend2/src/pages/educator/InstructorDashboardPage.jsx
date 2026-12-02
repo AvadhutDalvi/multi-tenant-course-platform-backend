@@ -25,7 +25,7 @@ function InstructorDashboardPage() {
 
     students: (course.students || 0).toLocaleString(),
 
-    revenue: `$${(course.revenue || 0).toLocaleString()}`,
+    revenue: `$${(course.estimatedGrossRevenue || 0).toLocaleString()}`,
 
     tone: "from-[#8af1eb] to-[#dffaf6]", // keep static (UI only)
   }));
@@ -36,52 +36,37 @@ function InstructorDashboardPage() {
   );
 
   const totalRevenue = courses.reduce(
-    (sum, c) => sum + (c.revenue || 0),
+    (sum, c) => sum + (c.estimatedGrossRevenue || 0),
     0
   );
-
-  const reviews = [
-    {
-      name: "Elena Vance",
-      initials: "EV",
-      quote:
-        "The production quality of the lessons is outstanding. Alex explains complex UI principles with clarity.",
-    },
-    {
-      name: "Marcus Thorne",
-      initials: "MT",
-      quote:
-        "Great content, would love to see more real-world case studies in the next module.",
-    },
-    {
-      name: "Sofia Chen",
-      initials: "SC",
-      quote:
-        "The typography section changed the way I look at design entirely.",
-    },
-  ];
+  const publishedCourses = courses.filter((course) => course.status === "published").length;
+  const coursesInReview = courses.filter((course) => course.status === "review").length;
+  const draftCourses = courses.filter((course) => course.status === "draft").length;
+  const publicationRate = courses.length
+    ? Math.round((publishedCourses / courses.length) * 100)
+    : 0;
 
   const stats = [
     {
       label: "Total Students",
       value: totalStudents.toLocaleString(),
-      footnote: "+ 8.4% from last month",
+      footnote: "Across your courses",
       accent: "text-emerald-500",
       type: "students",
     },
     {
-      label: "Revenue (USD)",
+      label: "Estimated Gross Revenue",
       value: `$${totalRevenue.toLocaleString()}`,
-      footnote: "Strongest month this quarter",
+      footnote: "Estimate at current course prices",
       accent: "text-slate-400",
       type: "revenue",
     },
     {
-      label: "Average Rating",
-      value: "4.9",
-      footnote: "Auto calculated later",
-      accent: "text-amber-400",
-      type: "rating",
+      label: "Published Courses",
+      value: publishedCourses.toLocaleString(),
+      footnote: "Visible to students",
+      accent: "text-indigo-500",
+      type: "courses",
     },
   ];
 
@@ -105,51 +90,9 @@ function InstructorDashboardPage() {
             </div>
           </div>
 
-          <div className="mt-6 flex h-14 items-end gap-1">
-            {[26, 24, 38, 31, 56, 63].map((height, index) => (
-              <div
-                key={index}
-                className={`flex-1 rounded-t-sm ${index > 3 ? "bg-indigo-600" : "bg-indigo-200"}`}
-                style={{ height: `${height}%` }}
-              />
-            ))}
-          </div>
-        </article>
-      );
-    }
-
-    if (stat.type === "rating") {
-      return (
-        <article className="rounded-[26px] bg-white p-6 shadow-sm shadow-slate-200/70">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-400">
-                {stat.label}
-              </p>
-              <p className="mt-3 text-[2rem] font-semibold tracking-tight text-slate-900">
-                {stat.value}
-              </p>
-            </div>
-            <div className="rounded-full bg-amber-50 p-2 text-amber-400">
-              <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
-                <path d="m12 3.6 2.57 5.2 5.74.83-4.15 4.05.98 5.72L12 16.7l-5.14 2.7.98-5.72L3.69 9.63l5.74-.83L12 3.6Z" />
-              </svg>
-            </div>
-          </div>
-
-          <div className="mt-8 flex items-center gap-1">
-            {Array.from({ length: 5 }).map((_, index) => (
-              <svg
-                key={index}
-                className="h-4 w-4 text-amber-400"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-              >
-                <path d="m12 3.6 2.57 5.2 5.74.83-4.15 4.05.98 5.72L12 16.7l-5.14 2.7.98-5.72L3.69 9.63l5.74-.83L12 3.6Z" />
-              </svg>
-            ))}
-            <span className="ml-3 text-xs font-medium text-slate-400">{stat.footnote}</span>
-          </div>
+          <p className="mt-6 text-xs leading-5 text-slate-400">
+            Based on recorded purchases and current course prices; not settled payment revenue.
+          </p>
         </article>
       );
     }
@@ -222,38 +165,6 @@ function InstructorDashboardPage() {
     );
   }
 
-  function ReviewCard({ review }) {
-    return (
-      <div className="border-t border-slate-100 px-5 py-4 first:border-t-0">
-        <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#f6d5c5] text-xs font-semibold text-slate-900">
-            {review.initials}
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="font-semibold text-slate-900">{review.name}</p>
-                <p className="mt-0.5 text-[11px] font-medium uppercase tracking-[0.18em] text-slate-300">
-                  Advanced UI Mastery · 2 hours ago
-                </p>
-              </div>
-              <div className="flex gap-0.5 text-amber-400">
-                {Array.from({ length: 5 }).map((_, index) => (
-                  <svg key={index} className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="m12 3.6 2.57 5.2 5.74.83-4.15 4.05.98 5.72L12 16.7l-5.14 2.7.98-5.72L3.69 9.63l5.74-.83L12 3.6Z" />
-                  </svg>
-                ))}
-              </div>
-            </div>
-            <p className="mt-3 text-sm leading-6 text-slate-500">{review.quote}</p>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-
-
   return (
     <div className="space-y-8">
       <section className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
@@ -263,7 +174,7 @@ function InstructorDashboardPage() {
           
           </h1>
           <p className="mt-2 text-sm text-slate-500">
-            Your studio performance is up 12% this week. Keep creating.
+            Review your enrollments, course publication status, and revenue estimate.
           </p>
         </div>
 
@@ -299,7 +210,7 @@ function InstructorDashboardPage() {
             <p>Thumbnail &amp; Title</p>
             <p>Status</p>
             <p>Students</p>
-            <p>Revenue</p>
+            <p>Est. Gross</p>
             <p>Actions</p>
           </div>
 
@@ -312,59 +223,43 @@ function InstructorDashboardPage() {
 
         <div className="overflow-hidden rounded-[28px] bg-white shadow-sm shadow-slate-200/70">
           <div className="px-5 py-4">
-            <h2 className="text-lg font-semibold text-slate-900">Recent Reviews</h2>
-            <p className="mt-1 text-sm text-slate-400">Feedback from your latest students</p>
+            <h2 className="text-lg font-semibold text-slate-900">Course Status</h2>
+            <p className="mt-1 text-sm text-slate-400">Current counts by publication state</p>
           </div>
 
-          <div>
-            {reviews.map((review) => (
-              <ReviewCard key={review.name} review={review} />
+          <div className="divide-y divide-slate-100 px-5">
+            {[
+              ["Published", publishedCourses],
+              ["In review", coursesInReview],
+              ["Draft", draftCourses],
+            ].map(([label, count]) => (
+              <div key={label} className="flex items-center justify-between py-4 text-sm">
+                <span className="text-slate-500">{label}</span>
+                <span className="font-semibold text-slate-900">{count}</span>
+              </div>
             ))}
           </div>
 
-          <div className="px-5 pb-5 pt-3">
-            <button
-              type="button"
-              className="w-full rounded-2xl bg-slate-50 px-4 py-3 text-sm font-semibold text-indigo-600 transition hover:bg-indigo-50"
-            >
-              Read All Reviews
-            </button>
-          </div>
         </div>
       </section>
 
       <section className="overflow-hidden rounded-[30px] bg-[linear-gradient(135deg,#3f37a3_0%,#342a90_60%,#2f2579_100%)] p-8 text-white shadow-xl shadow-indigo-200/60">
         <div className="max-w-3xl">
           <h2 className="text-[2rem] font-semibold tracking-tight">
-            You&apos;re on track for Mastery Level 5
+            Course publication overview
           </h2>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-white/75">
-            Publish one more high-rated course this month to unlock "Studio Partner" status and receive reduced commission rates on all future sales.
+            {publishedCourses} of {courses.length} courses are published and available to students.
           </p>
         </div>
 
         <div className="mt-8">
           <div className="mb-3 flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.18em] text-white/60">
-            <span>Publication Progress</span>
-            <span className="text-base text-white">85%</span>
+            <span>Published courses</span>
+            <span className="text-base text-white">{publicationRate}%</span>
           </div>
           <div className="h-2 rounded-full bg-white/15">
-            <div className="h-2 rounded-full bg-indigo-300" style={{ width: "85%" }} />
-          </div>
-        </div>
-
-        <div className="mt-8 inline-flex items-center gap-3 rounded-2xl bg-white/8 px-4 py-3 backdrop-blur">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/10">
-            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none">
-              <path d="M12 7v10M7 12h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-              <rect x="5" y="5" width="14" height="14" rx="4" stroke="currentColor" strokeWidth="1.7" />
-            </svg>
-          </div>
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/55">
-              Next Unlock
-            </p>
-            <p className="mt-1 text-sm font-medium text-white">Custom Landing Pages</p>
+            <div className="h-2 rounded-full bg-indigo-300" style={{ width: `${publicationRate}%` }} />
           </div>
         </div>
       </section>

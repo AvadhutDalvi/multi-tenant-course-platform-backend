@@ -1,23 +1,10 @@
-const jwt=require("jsonwebtoken")
-// const {user_jwt_pass}=require("../config.js")
+const { authMiddleware } = require("./auth");
 
-function usermiddleware(req,res,next)
-{
-    const token=req.headers.token;
-    const decoded=jwt.verify(token,process.env.user_jwt_pass);
-
-    if(decoded)
-    {
-        req.userId=decoded._id;
-        next();
-    }
-    else{
-        res.status(403).json({
-            message:"user is invalid..."
-        })
-    }
+function usermiddleware(req, res, next) {
+    return authMiddleware(req, res, () => {
+        req.userId = req.user.id;
+        return next();
+    });
 }
 
-module.exports={
-    usermiddleware:usermiddleware
-}
+module.exports = { usermiddleware };

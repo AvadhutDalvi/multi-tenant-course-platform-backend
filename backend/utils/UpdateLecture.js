@@ -1,8 +1,8 @@
-const { coursemodel, channelmodel, lecturemodel } = require("../db");
 const { deleteCloudinaryAssets } = require("../utils/deleteCloudinaryAssets");
 
 async function updateLecture(req, res) {
     let lectureSaved = false;
+    const assetsToDelete = { materials: [] };
     try {
 
         const lecture = req.lecture;
@@ -14,22 +14,48 @@ async function updateLecture(req, res) {
         // Update logic 
 
         if (req.body.title !== undefined) {
+            if (typeof req.body.title !== "string" || !req.body.title.trim() || req.body.title.trim().length > 150) {
+                const error = new Error("Lecture title is invalid");
+                error.statusCode = 400;
+                throw error;
+            }
             lecture.title = req.body.title;
         }
 
         if (req.body.description !== undefined) {
+            if (typeof req.body.description !== "string" || req.body.description.length > 20000) {
+                const error = new Error("Lecture description is invalid");
+                error.statusCode = 400;
+                throw error;
+            }
             lecture.description = req.body.description;
         }
 
         if (req.body.duration !== undefined) {
+            if (typeof req.body.duration !== "string" || req.body.duration.length > 20) {
+                const error = new Error("Lecture duration is invalid");
+                error.statusCode = 400;
+                throw error;
+            }
             lecture.duration = req.body.duration;
         }
 
         if (req.body.order !== undefined) {
-            lecture.order = Number(req.body.order);
+            const order = Number(req.body.order);
+            if (!Number.isInteger(order) || order < 1) {
+                const error = new Error("Lecture order must be a positive whole number");
+                error.statusCode = 400;
+                throw error;
+            }
+            lecture.order = order;
         }
 
         if (req.body.status !== undefined) {
+            if (!["draft", "review", "published"].includes(req.body.status)) {
+                const error = new Error("Invalid lecture status");
+                error.statusCode = 400;
+                throw error;
+            }
             lecture.status = req.body.status;
         }
 
@@ -60,13 +86,20 @@ async function updateLecture(req, res) {
         //-------------------------------Update Materials------------------------------
 
         function parseJsonField(value, fieldName) {
+            let parsed;
             try {
-                return JSON.parse(value || "[]");
+                parsed = JSON.parse(value || "[]");
             } catch {
                 const error = new Error(`Invalid JSON in ${fieldName}`);
                 error.statusCode = 400;
                 throw error;
             }
+            if (!Array.isArray(parsed)) {
+                const error = new Error(`${fieldName} must be an array`);
+                error.statusCode = 400;
+                throw error;
+            }
+            return parsed;
         }
 
         //1. Delete OLD/removed materials
@@ -75,8 +108,6 @@ async function updateLecture(req, res) {
             "deletedMaterialIds"
         );
 
-        const materialsToDelete = [];
-
         for (const materialId of deletedMaterialIds) {
 
             const material = lecture.materials.id(materialId);
@@ -84,7 +115,7 @@ async function updateLecture(req, res) {
             if (!material) continue;
 
             if (material.public_id) {
-                materialsToDelete.push({
+                assetsToDelete.materials.push({
                     public_id: material.public_id,
                     resource_type: "raw",
                 });
@@ -94,12 +125,6 @@ async function updateLecture(req, res) {
             material.deleteOne();
         }
 
-        // Delete Cloudinary assets
-        await deleteCloudinaryAssets({
-            materials: materialsToDelete,
-        });
-
-
         //2. update existing materials titles
         const existingMaterials = parseJsonField(
             req.body.existingMaterials,
@@ -107,6 +132,12 @@ async function updateLecture(req, res) {
         );
 
         for (const updatedMaterial of existingMaterials) {
+            if (!updatedMaterial || typeof updatedMaterial._id !== "string" ||
+                typeof updatedMaterial.title !== "string" || updatedMaterial.title.length > 200) {
+                const error = new Error("Existing material metadata is invalid");
+                error.statusCode = 400;
+                throw error;
+            }
 
             const material = lecture.materials.id(
                 updatedMaterial._id
@@ -137,6 +168,12 @@ async function updateLecture(req, res) {
         }
 
         for (let i = 0; i < newMaterials.length; i++) {
+            if (!newMaterials[i] || (newMaterials[i].title !== undefined &&
+                (typeof newMaterials[i].title !== "string" || newMaterials[i].title.length > 200))) {
+                const error = new Error("New material metadata is invalid");
+                error.statusCode = 400;
+                throw error;
+            }
 
             lecture.materials.push({
 
@@ -199,6 +236,7 @@ async function updateLecture(req, res) {
             });
 
         }
+        await deleteCloudinaryAssets(assetsToDelete);
 
         return res.status(200).json({
             message: "Lecture updated successfully",
@@ -222,7 +260,7 @@ async function updateLecture(req, res) {
 
 
         return res.status(err.statusCode || 500).json({
-            message: err.message,
+            message: err.statusCode ? err.message : "Failed to update lecture",
         });
 
     }

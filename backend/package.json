@@ -4,7 +4,10 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node index.js",
+    "test": "node --test",
+    "provision-admin": "node scripts/provisionAdmin.js",
+    "ensure-indexes": "node scripts/ensureIndexes.js"
   },
   "keywords": [],
   "author": "",

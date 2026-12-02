@@ -1,50 +1,24 @@
-import cloudinary from "../cloudinary.js";
+const cloudinary = require("../cloudinary");
 
 async function safeDestroy(publicId, options = {}) {
-
-    if (!publicId) return;
+    if (!publicId) {
+        return;
+    }
 
     try {
-
         await cloudinary.uploader.destroy(publicId, options);
-    }
-    catch (err) {
-
-        console.error(
-            `Failed to delete Cloudinary asset: ${publicId}`,
-            err
-        );
+    } catch (error) {
+        console.error(`Failed to delete Cloudinary asset ${publicId}`, error);
     }
 }
 
-export async function deleteCloudinaryAssets(uploadedFiles) {
-
-    const {
-        video,
-        thumbnail,
-        materials,
-        practiceSheet,
-    } = uploadedFiles || {};
-
-    //delete video
-    await safeDestroy(video?.public_id, {
-        resource_type: "video",
-    });
-
-    //delete thumbnail
-    await safeDestroy(thumbnail?.public_id);
-
-    //delete materials
-    for (const material of materials || []) {
-        await safeDestroy(material?.public_id, {
-            resource_type: material.resource_type || "raw",
-        });
-    }
-
-    //delete pratice
-    await safeDestroy(practiceSheet?.public_id, {
-        resource_type: "raw",
-    });
-
+async function deleteCloudinaryAssets(uploadedFiles = {}) {
+    await safeDestroy(uploadedFiles.video?.public_id, { resource_type: "video" });
+    await safeDestroy(uploadedFiles.thumbnail?.public_id, { resource_type: "image" });
+    await Promise.all((uploadedFiles.materials || []).map((material) => (
+        safeDestroy(material?.public_id, { resource_type: material?.resource_type || "raw" })
+    )));
+    await safeDestroy(uploadedFiles.practiceSheet?.public_id, { resource_type: "raw" });
 }
 
+module.exports = { deleteCloudinaryAssets };

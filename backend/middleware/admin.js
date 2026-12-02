@@ -1,23 +1,13 @@
-const jwt=require("jsonwebtoken")
-// const {user_jwt_pass}=require("../config.js")
+const { authMiddleware } = require("./auth");
 
-function adminmiddleware(req,res,next)
-{
-    const token=req.headers.token;
-    const decoded=jwt.verify(token,process.env.user_jwt_pass);
-
-    if(decoded)
-    {
-        req.userId=decoded.id;
-        next();
-    }
-    else{
-        res.status(403).json({
-            message:"user is invalid..."
-        })
-    }
+function adminmiddleware(req, res, next) {
+    return authMiddleware(req, res, () => {
+        if (req.user.role !== "admin") {
+            return res.status(403).json({ message: "Access denied" });
+        }
+        req.userId = req.user.id;
+        return next();
+    });
 }
 
-module.exports={
-    adminmiddleware:adminmiddleware
-}
+module.exports = { adminmiddleware };

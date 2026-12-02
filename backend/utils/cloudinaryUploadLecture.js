@@ -1,202 +1,112 @@
-import cloudinary from "../cloudinary.js";
-import fs from "fs/promises";
-import path from "path";
-import os from "os";
+const cloudinary = require("../cloudinary");
+const { cleanupTemporaryUploads } = require("./tempUploads");
+const { deleteCloudinaryAssets } = require("./deleteCloudinaryAssets");
 
-export async function uploadLectureToCloudinary(req, res, next) {
+async function upload(file, options) {
+    const result = await cloudinary.uploader.upload(file.path, options);
+    return {
+        url: result.secure_url,
+        public_id: result.public_id,
+    };
+}
 
+function isHttpsUrl(value) {
+    try {
+        return new URL(value).protocol === "https:";
+    } catch {
+        return false;
+    }
+}
 
+async function uploadLectureToCloudinary(req, res, next) {
+    const uploaded = { materials: [] };
+    req.uploadedFiles = uploaded;
 
     try {
-        const videoFiles = req.files?.video;
-        const thumbnailFiles = req.files?.thumbnail;
+        const videoFile = req.files?.video?.[0];
+        const thumbnailFile = req.files?.thumbnail?.[0];
         const videoUrl = req.body.videoUrl;
         const thumbnailUrl = req.body.thumbnailUrl;
-        const practiceSheetTitle = req.body.practiceSheetTitle;
 
-        // 🔥 VIDEO (HANDLE FILE OR URL)
-        let videoData = null;
-
-        if ((!videoFiles || !videoFiles[0]) && !videoUrl) {
-            return res.status(400).json({
-                message: "Video file or URL is required"
+        if (!videoFile && !videoUrl) {
+            const error = new Error("A video file or HTTPS video URL is required");
+            error.status = 400;
+            throw error;
+        }
+        if (videoFile) {
+            uploaded.video = await upload(videoFile, {
+                resource_type: "video",
+                folder: "lectures/videos",
             });
-        }
-
-        if (videoFiles && videoFiles[0]) {
-            let tempPath = null;
-
-            try {
-                const videoFile = videoFiles[0];
-
-
-                tempPath = path.join(os.tmpdir(), `video-${Date.now()}`);
-                await fs.writeFile(tempPath, videoFile.buffer);
-
-                const videoResult = await cloudinary.uploader.upload(tempPath, {
-                    resource_type: "video",
-                    folder: "lectures/videos",
-                });
-
-
-
-                videoData = {
-                    url: videoResult.secure_url,
-                    public_id: videoResult.public_id,
-                };
-            }
-            finally {
-
-                if (tempPath) {
-                    await fs.unlink(tempPath).catch(() => { });
-                }
-            }
-
-        } else if (videoUrl) {
-            // 🔥 URL CASE
-            videoData = {
-                url: videoUrl,
-                public_id: null,
-            };
-        }
-
-
-
-        // 🔥 THUMBNAIL
-        let thumbnailData = null;
-
-        if (thumbnailFiles?.[0]) {
-            let tempPath = null;
-
-            try {
-                const thumbFile = thumbnailFiles[0];
-                tempPath = path.join(os.tmpdir(), `thumb-${Date.now()}`);
-                await fs.writeFile(tempPath, thumbFile.buffer);
-
-                const thumbResult = await cloudinary.uploader.upload(tempPath, {
-                    resource_type: "image",
-                    folder: "lectures/thumbnails",
-                });
-
-
-
-                thumbnailData = {
-                    url: thumbResult.secure_url,
-                    public_id: thumbResult.public_id,
-                };
-            }
-            finally {
-
-                if (tempPath) {
-                    await fs.unlink(tempPath).catch(() => { });
-                }
-            }
-
-        } else if (thumbnailUrl) {
-            thumbnailData = {
-                url: thumbnailUrl,
-                public_id: null,
-            };
-        }
-
-
-
-        // 🔥 MATERIALS
-        const materials = [];
-
-        // 🔥 MATERIALS METADATA
-        const materialsMeta=null;
-
-        try {
-
-             materialsMeta = JSON.parse(req.body.materialsMeta || "[]");
-
-        } catch {
-
-            const error = new Error(
-                "Invalid materials metadata."
-            );
-
-            error.statusCode = 400;
-
+        } else if (isHttpsUrl(videoUrl)) {
+            uploaded.video = { url: videoUrl, public_id: null };
+        } else {
+            const error = new Error("Video URL must use HTTPS");
+            error.status = 400;
             throw error;
         }
 
-        if (req.files?.materials) {
-            for (const [index, file] of req.files.materials.entries()) {
-                let tempPath = null;
-
-                try {
-                    tempPath = path.join(os.tmpdir(), `mat-${Date.now()}`);
-                    await fs.writeFile(tempPath, file.buffer);
-
-                    const result = await cloudinary.uploader.upload(tempPath, {
-                        folder: "lectures/materials",
-                    });
-
-
-
-                    materials.push({
-                        title: materialsMeta[index]?.title || file.originalname,
-                        url: result.secure_url,
-                        public_id: result.public_id,
-                    });
-                }
-                finally {
-
-                    if (tempPath) {
-                        await fs.unlink(tempPath).catch(() => { });
-                    }
-                }
+        if (thumbnailFile) {
+            uploaded.thumbnail = await upload(thumbnailFile, {
+                resource_type: "image",
+                folder: "lectures/thumbnails",
+            });
+        } else if (thumbnailUrl) {
+            if (!isHttpsUrl(thumbnailUrl)) {
+                const error = new Error("Thumbnail URL must use HTTPS");
+                error.status = 400;
+                throw error;
             }
+            uploaded.thumbnail = { url: thumbnailUrl, public_id: null };
         }
 
-
-        // 🔥 PRACTICE SHEET
-        let practiceSheet = null;
-
-
-        if (req.files?.practiceSheet?.[0]) {
-            let tempPath = null;
-
-            try {
-                const file = req.files.practiceSheet[0];
-                tempPath = path.join(os.tmpdir(), `ps-${Date.now()}`);
-                await fs.writeFile(tempPath, file.buffer);
-
-                const result = await cloudinary.uploader.upload(tempPath, {
-                    folder: "lectures/practice",
-                });
-
-
-
-                practiceSheet = {
-                    title: practiceSheetTitle || file.originalname,
-                    url: result.secure_url,
-                    public_id: result.public_id,
-                };
-            }
-            finally {
-
-                if (tempPath) {
-                    await fs.unlink(tempPath).catch(() => { });
-                }
-            }
+        let materialsMeta;
+        try {
+            materialsMeta = JSON.parse(req.body.materialsMeta || "[]");
+        } catch {
+            const error = new Error("Invalid materials metadata");
+            error.status = 400;
+            throw error;
+        }
+        if (!Array.isArray(materialsMeta)) {
+            const error = new Error("Materials metadata must be an array");
+            error.status = 400;
+            throw error;
         }
 
+        const materialFiles = req.files?.materials || [];
+        for (const [index, file] of materialFiles.entries()) {
+            const material = await upload(file, {
+                resource_type: "raw",
+                folder: "lectures/materials",
+            });
+            uploaded.materials.push({
+                ...material,
+                title: typeof materialsMeta[index]?.title === "string"
+                    ? materialsMeta[index].title.trim()
+                    : file.originalname,
+            });
+        }
 
-        // 🔥 PASS TO NEXT
-        req.uploadedFiles = {
-            video: videoData,
-            thumbnail: thumbnailData,
-            materials,
-            practiceSheet,
-        };
+        const practiceSheet = req.files?.practiceSheet?.[0];
+        if (practiceSheet) {
+            const result = await upload(practiceSheet, {
+                resource_type: "raw",
+                folder: "lectures/practice",
+            });
+            uploaded.practiceSheet = {
+                ...result,
+                title: req.body.practiceSheetTitle || practiceSheet.originalname,
+            };
+        }
 
-        next();
-
-    } catch (err) {
-
-        return res.status(500).json({ message: err.message });
+        return next();
+    } catch (error) {
+        await deleteCloudinaryAssets(uploaded);
+        return next(error);
+    } finally {
+        await cleanupTemporaryUploads(req.files || {});
     }
 }
+
+module.exports = { uploadLectureToCloudinary };

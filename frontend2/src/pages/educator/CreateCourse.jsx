@@ -189,8 +189,7 @@ function CreateCourse() {
                   </svg>
                 </span>
                 <p>
-                  A high-quality thumbnail increases enrollment by up to 40%.
-                  Ensure your imagery is clear and relevant.
+                  Choose a clear, relevant thumbnail to help students recognize your course.
                 </p>
               </div>
             </div>
