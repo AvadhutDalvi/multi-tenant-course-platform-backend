@@ -1,6 +1,18 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { Mail, Lock, UserRound } from "lucide-react";
+
 import api from "../../../services/api.js";
+
+import AuthLayout from "../components/AuthLayout.jsx";
+import HeroContent from "../components/HeroContent.jsx";
+import AuthCard from "../components/AuthCard.jsx";
+import AuthInput from "../components/AuthInput.jsx";
+import AuthSubmitButton from "../components/AuthSubmitButton.jsx";
+import AuthAlert from "../components/AuthAlert.jsx";
+import RoleToggle from "../components/RoleToggle.jsx";
+
+import { registerMarketing } from "../data/authMarketing.js";
 
 const initialForm = {
   firstname: "",
@@ -41,111 +53,103 @@ function RegisterPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4 py-10">
-      <div className="w-full max-w-xl rounded-3xl border border-slate-200 bg-white p-8 shadow-xl shadow-sky-100/50">
-        <div className="mb-8 space-y-2 text-center">
-          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-sky-600">
-            LMS Platform
+  <AuthLayout hero={<HeroContent content={registerMarketing} />}>
+    <AuthCard
+      title="Get Started"
+      subtitle="Experience excellence in digital education."
+      footer={
+        <div className="space-y-3 text-sm text-slate-500">
+          <p>
+            Already have an account?{" "}
+            <Link
+              to="/login"
+              className="font-bold text-violet-700 transition hover:text-violet-800"
+            >
+              Sign in
+            </Link>
           </p>
-          <h1 className="text-3xl font-bold text-slate-900">Create your account</h1>
-          <p className="text-sm text-slate-500">
-            Join as a student now, or sign up as an educator to publish later.
+
+          <p className="text-xs leading-5">
+            By creating an account, you agree to our{" "}
+            <span className="font-bold text-violet-700">
+              Terms of Service
+            </span>{" "}
+            and{" "}
+            <span className="font-bold text-violet-700">
+              Privacy Policy
+            </span>.
           </p>
         </div>
+      }
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-2">
-            <label className="block space-y-2">
-              <span className="text-sm font-medium text-slate-700">First name</span>
-              <input
-                name="firstname"
-                value={form.firstname}
-                onChange={handleChange}
-                className="w-full rounded-2xl border border-slate-200 px-4 py-3 outline-none transition focus:border-sky-400 focus:ring-4 focus:ring-sky-100"
-                required
-              />
-            </label>
+        <RoleToggle
+          value={form.role}
+          onChange={(role) =>
+            setForm((current) => ({
+              ...current,
+              role,
+            }))
+          }
+        />
 
-            <label className="block space-y-2">
-              <span className="text-sm font-medium text-slate-700">Last name</span>
-              <input
-                name="lastname"
-                value={form.lastname}
-                onChange={handleChange}
-                className="w-full rounded-2xl border border-slate-200 px-4 py-3 outline-none transition focus:border-sky-400 focus:ring-4 focus:ring-sky-100"
-                required
-              />
-            </label>
-          </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <AuthInput
+            label="First Name"
+            name="firstname"
+            value={form.firstname}
+            onChange={handleChange}
+            placeholder="e.g. Alex"
+            icon={<UserRound size={18} />}
+            required
+          />
 
-          <label className="block space-y-2">
-            <span className="text-sm font-medium text-slate-700">Email</span>
-            <input
-              name="email"
-              type="email"
-              value={form.email}
-              onChange={handleChange}
-              className="w-full rounded-2xl border border-slate-200 px-4 py-3 outline-none transition focus:border-sky-400 focus:ring-4 focus:ring-sky-100"
-              required
-            />
-          </label>
+          <AuthInput
+            label="Last Name"
+            name="lastname"
+            value={form.lastname}
+            onChange={handleChange}
+            placeholder="e.g. Rivers"
+            required
+          />
+        </div>
 
-          <label className="block space-y-2">
-            <span className="text-sm font-medium text-slate-700">Password</span>
-            <input
-              name="password"
-              type="password"
-              minLength="8"
-              value={form.password}
-              onChange={handleChange}
-              className="w-full rounded-2xl border border-slate-200 px-4 py-3 outline-none transition focus:border-sky-400 focus:ring-4 focus:ring-sky-100"
-              required
-            />
-          </label>
+        <AuthInput
+          label="Email Address"
+          name="email"
+          type="email"
+          value={form.email}
+          onChange={handleChange}
+          placeholder="alex@edusphere.edu"
+          icon={<Mail size={18} />}
+          required
+        />
 
-          <label className="block space-y-2">
-            <span className="text-sm font-medium text-slate-700">Role</span>
-            <select
-              name="role"
-              value={form.role}
-              onChange={handleChange}
-              className="w-full rounded-2xl border border-slate-200 px-4 py-3 outline-none transition focus:border-sky-400 focus:ring-4 focus:ring-sky-100"
-            >
-              <option value="student">Student</option>
-              <option value="educator">Educator</option>
-            </select>
-          </label>
+        <AuthInput
+          label="Password"
+          name="password"
+          type="password"
+          value={form.password}
+          onChange={handleChange}
+          placeholder="Create a password"
+          helperText="At least 8 characters with a mix of letters, numbers, and symbols."
+          icon={<Lock size={18} />}
+          required
+          minLength={8}
+        />
 
-          {error ? (
-            <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-              {error}
-            </div>
-          ) : null}
+        <AuthAlert error={error} />
+        <AuthAlert success={success} />
 
-          {success ? (
-            <div className="rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
-              {success}
-            </div>
-          ) : null}
+        <AuthSubmitButton loading={submitting}>
+          Create Account
+        </AuthSubmitButton>
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full rounded-2xl bg-sky-600 px-4 py-3 font-semibold text-white transition hover:bg-sky-700 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {submitting ? "Creating account..." : "Register"}
-          </button>
-        </form>
-
-        <p className="mt-6 text-center text-sm text-slate-500">
-          Already have an account?{" "}
-          <Link to="/login" className="font-semibold text-sky-700 hover:text-sky-800">
-            Sign in
-          </Link>
-        </p>
-      </div>
-    </div>
-  );
+      </form>
+    </AuthCard>
+  </AuthLayout>
+);
 }
 
 export default RegisterPage;

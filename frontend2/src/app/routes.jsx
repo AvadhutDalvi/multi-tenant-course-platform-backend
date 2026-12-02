@@ -14,6 +14,7 @@ import CreateChannel from "../pages/educator/CreateChannel.jsx";
 import ManageCourse from "../pages/educator/ManageCourse.jsx";
 import AddLecture from "../pages/educator/AddLecture.jsx";
 import EditLecturePage from "../pages/educator/EditLecturePage.jsx"
+import AuthPreviewPage from "../features/auth/pages/AuthPreviewPage";
 
 function AppRoutes() {
   return (
@@ -21,6 +22,7 @@ function AppRoutes() {
       <Route path="/" element={<Navigate to="/dashboard" replace />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
+      <Route path="/auth-preview" element={<AuthPreviewPage />} />
 
       <Route
         path="/dashboard"
